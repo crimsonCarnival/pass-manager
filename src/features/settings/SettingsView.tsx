@@ -1,0 +1,248 @@
+import { useState } from "react";
+import {
+  SlidersHorizontal,
+  ShieldCheck,
+  Palette,
+  DatabaseBackup,
+  ArrowLeftRight,
+  Wrench,
+  Info,
+  Sun,
+  Moon,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { SectionHeader } from "../../components/ui/SectionHeader";
+import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
+import { Toggle } from "../../components/ui/Toggle";
+import { Badge } from "../../components/ui/Badge";
+import { useAppStore } from "../../store/useAppStore";
+import type { Theme } from "../../types";
+
+type SettingsSection =
+  | "general"
+  | "security"
+  | "appearance"
+  | "backups"
+  | "importexport"
+  | "advanced"
+  | "about";
+
+const NAV: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
+  { id: "general", label: "General", icon: SlidersHorizontal },
+  { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "backups", label: "Backups", icon: DatabaseBackup },
+  { id: "importexport", label: "Import & Export", icon: ArrowLeftRight },
+  { id: "advanced", label: "Advanced", icon: Wrench },
+  { id: "about", label: "About", icon: Info },
+];
+
+export function SettingsView() {
+  const [section, setSection] = useState<SettingsSection>("appearance");
+
+  return (
+    <div className="flex h-full">
+      {/* Sub-nav */}
+      <nav className="w-52 shrink-0 border-r border-border p-3">
+        {NAV.map(({ id, label, icon: Icon }) => {
+          const active = id === section;
+          return (
+            <button
+              key={id}
+              onClick={() => setSection(id)}
+              className={[
+                "mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition",
+                active
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted hover:bg-surface-2 hover:text-text",
+              ].join(" ")}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Panel */}
+      <div className="flex-1 overflow-y-auto px-8 py-6">
+        {section === "appearance" && <AppearancePanel />}
+        {section === "general" && <GeneralPanel />}
+        {section === "security" && <SecurityPanel />}
+        {section === "backups" && <BackupsPanel />}
+        {section === "importexport" && <ImportExportPanel />}
+        {section === "advanced" && <AdvancedPanel />}
+        {section === "about" && <AboutPanel />}
+      </div>
+    </div>
+  );
+}
+
+const readOnly = (v: string) => (
+  <span className="rounded-md bg-surface-2 px-2.5 py-1 text-xs text-muted">{v}</span>
+);
+
+function AppearancePanel() {
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const themes: { id: Theme; label: string; icon: LucideIcon }[] = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "dark", label: "Dark", icon: Moon },
+  ];
+
+  return (
+    <div className="max-w-xl">
+      <SectionHeader
+        title="Appearance"
+        description="Theme is live and persists across restarts. Other options are placeholders."
+      />
+      <div className="mt-6">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+          Theme
+        </h2>
+        <div className="flex gap-2">
+          {themes.map(({ id, label, icon: Icon }) => {
+            const active = theme === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setTheme(id)}
+                className={[
+                  "flex flex-1 items-center justify-center gap-2 rounded-lg border py-3 text-sm transition",
+                  active
+                    ? "border-primary bg-primary/10 font-medium text-primary"
+                    : "border-border text-muted hover:text-text",
+                ].join(" ")}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mt-6">
+        <SettingGroup title="Interface">
+          <SettingRow label="Accent color" description="Personalize the primary color" control={readOnly("Indigo")} />
+          <SettingRow label="Font size" description="Scale UI text" control={readOnly("Default")} />
+          <SettingRow label="High contrast" description="Boost contrast for readability" control={<Toggle label="High contrast" checked={false} disabled hideLabel />} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function GeneralPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="General" description="App-wide preferences." />
+      <div className="mt-6">
+        <SettingGroup title="Startup">
+          <SettingRow label="Launch on system start" control={<Toggle label="Launch on start" checked={false} disabled hideLabel />} />
+          <SettingRow label="Open to" description="Screen shown after unlock" control={readOnly("Vault")} />
+          <SettingRow label="Language" control={readOnly("English")} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function SecurityPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="Security" description="How the vault locks and protects secrets." />
+      <div className="mt-6">
+        <SettingGroup title="Auto-lock">
+          <SettingRow label="Lock after inactivity" control={readOnly("5 min")} />
+          <SettingRow label="Lock on system sleep" control={<Toggle label="Lock on sleep" checked disabled hideLabel />} />
+          <SettingRow label="Lock on minimize" control={<Toggle label="Lock on minimize" checked={false} disabled hideLabel />} />
+        </SettingGroup>
+        <SettingGroup title="Clipboard">
+          <SettingRow label="Clear copied secrets after" control={readOnly("30 s")} />
+        </SettingGroup>
+        <SettingGroup title="Unlock methods">
+          <SettingRow label="Windows Hello" description="Unlock with biometrics" control={<Toggle label="Windows Hello" checked={false} disabled hideLabel />} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function BackupsPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="Backups" description="Encrypted, local backups of your vault." />
+      <div className="mt-6">
+        <SettingGroup title="Automatic backups">
+          <SettingRow label="Frequency" control={readOnly("Daily")} />
+          <SettingRow label="Keep versions" control={readOnly("10")} />
+          <SettingRow label="Last backup" control={readOnly("Never")} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function ImportExportPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="Import & Export" description="Move data in and out. Exports of plaintext will require explicit confirmation." />
+      <div className="mt-6">
+        <SettingGroup title="Import">
+          <SettingRow label="From CSV / JSON" control={readOnly("Choose file")} />
+          <SettingRow label="From Bitwarden / KeePass" control={readOnly("Choose file")} />
+        </SettingGroup>
+        <SettingGroup title="Export">
+          <SettingRow label="Encrypted JSON" control={readOnly("Export")} />
+          <SettingRow label="CSV (plaintext)" description="Not recommended" control={readOnly("Export")} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function AdvancedPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="Advanced" description="Encryption and storage internals." />
+      <div className="mt-6">
+        <SettingGroup title="Encryption">
+          <SettingRow label="Cipher" control={readOnly("XChaCha20-Poly1305")} />
+          <SettingRow label="Key derivation" control={readOnly("Argon2id")} />
+        </SettingGroup>
+        <SettingGroup title="Storage">
+          <SettingRow label="Vault location" control={readOnly("Local (default)")} />
+          <SettingRow label="Portable mode" control={<Toggle label="Portable mode" checked={false} disabled hideLabel />} />
+        </SettingGroup>
+      </div>
+    </div>
+  );
+}
+
+function AboutPanel() {
+  return (
+    <div className="max-w-xl">
+      <SectionHeader title="About" />
+      <div className="mt-6 rounded-xl border border-border bg-surface p-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <ShieldCheck size={22} />
+          </div>
+          <div>
+            <div className="font-semibold">myPsswds</div>
+            <div className="text-sm text-muted">Version 0.1.0 · UI skeleton</div>
+          </div>
+        </div>
+        <p className="mt-4 text-sm text-muted">
+          Local-first, offline password manager. Built with Tauri, React and
+          Rust. Your vault never leaves this device.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <Badge tone="primary">Tauri v2</Badge>
+          <Badge tone="neutral">Offline</Badge>
+          <Badge tone="success">Local-first</Badge>
+        </div>
+      </div>
+    </div>
+  );
+}
