@@ -34,6 +34,12 @@ impl From<std::io::Error> for VaultError {
     }
 }
 
+impl From<rusqlite::Error> for VaultError {
+    fn from(e: rusqlite::Error) -> Self {
+        VaultError::Db(e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
