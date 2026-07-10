@@ -29,6 +29,9 @@ pub fn encrypt(key: &[u8; 32], plaintext: &[u8]) -> Result<([u8; NONCE_LEN], Vec
 }
 
 pub fn decrypt(key: &[u8; 32], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, AeadError> {
+    if nonce.len() != NONCE_LEN {
+        return Err(AeadError::DecryptFailed);
+    }
     let cipher = XChaCha20Poly1305::new(Key::from_slice(key));
     cipher
         .decrypt(XNonce::from_slice(nonce), ciphertext)
@@ -77,5 +80,21 @@ mod tests {
             let (nonce, _) = encrypt(&key, b"x").unwrap();
             assert!(nonces.insert(nonce), "nonce collision detected");
         }
+    }
+
+    #[test]
+    fn decrypt_with_wrong_length_nonce_fails() {
+        let key = test_key();
+        let (nonce, ct) = encrypt(&key, b"hunter2").unwrap();
+        // Try with too short nonce
+        let short_nonce = &nonce[..10];
+        let result = decrypt(&key, short_nonce, &ct);
+        assert!(matches!(result, Err(AeadError::DecryptFailed)));
+
+        // Try with too long nonce
+        let mut long_nonce = nonce.to_vec();
+        long_nonce.push(0xFF);
+        let result = decrypt(&key, &long_nonce, &ct);
+        assert!(matches!(result, Err(AeadError::DecryptFailed)));
     }
 }
