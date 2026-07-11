@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Section, Theme } from "../types";
+import { vaultService } from "../services/vault";
 
 const THEME_KEY = "mypsswds.theme";
 
@@ -22,22 +23,20 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
-/**
- * UI state store. Deliberately holds NO business/domain logic — no vault data,
- * no crypto. Those belong in services/backend. This tracks only what the shell
- * needs to render: is the vault locked, which section/item is active, and theme.
- */
+export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked";
+
 interface AppState {
-  locked: boolean;
+  vaultStatus: VaultStatus;
   activeSection: Section;
   selectedItemId: string | null;
   theme: Theme;
   toasts: Toast[];
 
-  // --- auth (FAKED in skeleton) ---
-  /** Skeleton: accepts any non-empty password. Real KDF/unlock comes later. */
-  unlock: (masterPassword: string) => boolean;
-  lock: () => void;
+  // --- vault lifecycle ---
+  checkVault: () => Promise<void>;
+  createVault: (masterPassword: string) => Promise<void>;
+  unlock: (masterPassword: string) => Promise<void>;
+  lock: () => Promise<void>;
 
   // --- navigation ---
   setSection: (section: Section) => void;
@@ -53,20 +52,31 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  locked: true,
+  vaultStatus: "checking",
   activeSection: "vault",
   selectedItemId: null,
   theme: readInitialTheme(),
   toasts: [],
 
-  unlock: (masterPassword) => {
-    // STUB: no real authentication. Any non-empty input unlocks.
-    if (masterPassword.trim().length === 0) return false;
-    set({ locked: false });
-    return true;
+  checkVault: async () => {
+    const exists = await vaultService.exists();
+    set({ vaultStatus: exists ? "locked" : "no-vault" });
   },
 
-  lock: () => set({ locked: true, selectedItemId: null }),
+  createVault: async (masterPassword) => {
+    await vaultService.create(masterPassword);
+    set({ vaultStatus: "unlocked" });
+  },
+
+  unlock: async (masterPassword) => {
+    await vaultService.unlock(masterPassword);
+    set({ vaultStatus: "unlocked" });
+  },
+
+  lock: async () => {
+    await vaultService.lock();
+    set({ vaultStatus: "locked", selectedItemId: null });
+  },
 
   setSection: (section) => set({ activeSection: section }),
   selectItem: (id) => set({ selectedItemId: id }),
