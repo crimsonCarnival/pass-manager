@@ -3,9 +3,10 @@
 Local-first, offline desktop password manager built with **Tauri v2 + React + Rust**.
 Your vault stays encrypted and on your device — no account, no cloud, no sync required.
 
-> **Status: work in progress.** This is currently a polished **UI skeleton**. The
-> interface is real; the security-critical backend (encryption, storage, unlock)
-> is stubbed. See [Roadmap](#roadmap).
+> **Status: work in progress.** The crypto + vault spine is done: real Argon2id
+> key derivation, XChaCha20-Poly1305 field-level encryption, SQLite storage, and
+> full Login item CRUD. Generator, health dashboard, and settings are still
+> polished UI shells over placeholder data. See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -46,13 +47,14 @@ pnpm tauri build
 - Locked → unlocked flow with real Argon2id + XChaCha20-Poly1305 encryption.
 - Full Login item CRUD: create, edit, delete, favorite — all fields except
   title/website/category/tags/timestamps are encrypted at rest.
-- Vault list + details over mock data, search (Ctrl/⌘+K).
+- Vault list + details backed by real SQLite storage, search (Ctrl/⌘+K).
 - Password generator layout (controls live, output is a fixed sample).
 - Password health dashboard (placeholder figures).
 - Sectioned settings; live light/dark theme.
 
-No real cryptography, storage, or clipboard access is wired yet — every such
-control is clearly labelled as a preview.
+Clipboard access is not wired yet — copy actions are clearly labelled as a
+preview. Auto-lock, biometrics, and the other item types/features below are
+not yet built.
 
 ## Roadmap
 
