@@ -12,7 +12,7 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
     ["minute", 60],
   ];
 
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
   for (const [unit, secs] of units) {
     if (Math.abs(diffSec) >= secs) {
       return rtf.format(-Math.round(diffSec / secs), unit);
@@ -23,7 +23,7 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
 
 /** Absolute date, e.g. "Jun 28, 2026". */
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
