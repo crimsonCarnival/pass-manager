@@ -57,7 +57,7 @@ export function VaultSetup() {
           </p>
         </div>
 
-        <label className="mb-2 block text-xs font-medium text-muted">
+        <label htmlFor="master-password" className="mb-2 block text-xs font-medium text-muted">
           Master password
         </label>
         <div className="relative">
@@ -66,6 +66,7 @@ export function VaultSetup() {
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
           />
           <input
+            id="master-password"
             type={show ? "text" : "password"}
             autoFocus
             value={password}
@@ -88,10 +89,11 @@ export function VaultSetup() {
           </p>
         )}
 
-        <label className="mb-2 mt-4 block text-xs font-medium text-muted">
+        <label htmlFor="confirm-password" className="mb-2 mt-4 block text-xs font-medium text-muted">
           Confirm password
         </label>
         <input
+          id="confirm-password"
           type={show ? "text" : "password"}
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
