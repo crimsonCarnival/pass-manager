@@ -4,6 +4,7 @@ import { vaultService } from "../services/vault";
 
 const THEME_KEY = "mypsswds.theme";
 const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
+const BREACH_CHECK_KEY = "mypsswds.breachCheckEnabled";
 
 export interface Toast {
   id: number;
@@ -41,6 +42,8 @@ interface AppState {
   toasts: Toast[];
   /** Seconds before an app-initiated clipboard write auto-clears; null = never. */
   clipboardClearSeconds: number | null;
+  /** Opt-in HIBP Pwned Passwords check — default off, no network call unless enabled. */
+  breachCheckEnabled: boolean;
 
   // --- vault lifecycle ---
   checkVault: () => Promise<void>;
@@ -60,6 +63,9 @@ interface AppState {
   setClipboardClearSeconds: (seconds: number | null) => void;
   copyToClipboard: (text: string) => Promise<void>;
 
+  // --- privacy ---
+  setBreachCheckEnabled: (enabled: boolean) => void;
+
   // --- toasts ---
   pushToast: (message: string) => void;
   dismissToast: (id: number) => void;
@@ -72,6 +78,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: readInitialTheme(),
   toasts: [],
   clipboardClearSeconds: readInitialClipboardClear(),
+  breachCheckEnabled: localStorage.getItem(BREACH_CHECK_KEY) === "true",
 
   checkVault: async () => {
     try {
@@ -124,6 +131,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         void vaultService.clearClipboardIfUnchanged(text);
       }, seconds * 1000);
     }
+  },
+
+  setBreachCheckEnabled: (enabled) => {
+    localStorage.setItem(BREACH_CHECK_KEY, String(enabled));
+    set({ breachCheckEnabled: enabled });
   },
 
   pushToast: (message) => {

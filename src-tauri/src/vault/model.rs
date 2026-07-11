@@ -65,6 +65,14 @@ pub struct PasswordHistoryEntry {
     pub changed_at: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreachStatusEntry {
+    pub item_id: String,
+    pub breached: bool,
+    pub checked_at: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

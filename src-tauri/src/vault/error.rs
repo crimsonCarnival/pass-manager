@@ -12,6 +12,7 @@ pub enum VaultError {
     Crypto(String),
     Generator(String),
     Clipboard(String),
+    Network(String),
 }
 
 impl std::fmt::Display for VaultError {
@@ -26,6 +27,7 @@ impl std::fmt::Display for VaultError {
             VaultError::Crypto(m) => write!(f, "crypto error: {m}"),
             VaultError::Generator(m) => write!(f, "generator error: {m}"),
             VaultError::Clipboard(m) => write!(f, "clipboard error: {m}"),
+            VaultError::Network(m) => write!(f, "network error: {m}"),
         }
     }
 }

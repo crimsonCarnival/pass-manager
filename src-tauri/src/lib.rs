@@ -1,6 +1,7 @@
 mod commands;
 mod crypto;
 mod generator;
+mod health;
 mod vault;
 
 use vault::session::new_session_state;
@@ -27,6 +28,9 @@ pub fn run() {
             commands::generate_password,
             commands::copy_secret,
             commands::clear_clipboard_if_unchanged,
+            commands::compute_health,
+            commands::list_breach_status,
+            commands::recheck_breaches,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

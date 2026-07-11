@@ -31,4 +31,6 @@ zeroize = "1"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 arboard = "3"
+sha1 = "0.10"
+ureq = "2"
 

@@ -2,7 +2,10 @@ use rusqlite::{params, Connection};
 use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
-use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
+use crate::health::HealthInput;
+use crate::vault::model::{
+    BreachStatusEntry, ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry,
+};
 
 use super::error::VaultError;
 
@@ -138,9 +141,9 @@ pub fn insert_item(
     let tags_json = serde_json::to_string(&input.tags).map_err(|e| VaultError::Crypto(e.to_string()))?;
 
     conn.execute(
-        "INSERT INTO items (id, title, website, category, tags, favorite, created_at, modified_at,
+        "INSERT INTO items (id, title, website, category, tags, favorite, created_at, modified_at, password_changed_at,
          username_nonce, username_ct, email_nonce, email_ct, password_nonce, password_ct, notes_nonce, notes_ct)
-         VALUES (?1,?2,?3,?4,?5,0,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+         VALUES (?1,?2,?3,?4,?5,0,?6,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
         params![
             id,
             input.title,
@@ -328,7 +331,8 @@ pub fn update_item(
     let changed = match &input.password {
         Some(password) => {
             let current = reveal_password(conn, key, id).ok();
-            if current.as_deref() != Some(password.as_str()) {
+            let password_changed = current.as_deref() != Some(password.as_str());
+            if password_changed {
                 if let Some((old_nonce, old_ct)) = fetch_password_ciphertext(conn, id)? {
                     conn.execute(
                         "INSERT INTO password_history (id, item_id, password_nonce, password_ct, changed_at)
@@ -337,13 +341,23 @@ pub fn update_item(
                     )?;
                 }
             }
+            let password_changed_at: String = if password_changed {
+                now.clone()
+            } else {
+                conn.query_row(
+                    "SELECT password_changed_at FROM items WHERE id = ?1",
+                    params![id],
+                    |row| row.get(0),
+                )
+                .unwrap_or_else(|_| now.clone())
+            };
             let (password_nonce, password_ct) = aead::encrypt(key, password.as_bytes())
                 .map_err(|e| VaultError::Crypto(e.to_string()))?;
             conn.execute(
-                "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6,
-                 username_nonce=?7, username_ct=?8, email_nonce=?9, email_ct=?10,
-                 password_nonce=?11, password_ct=?12, notes_nonce=?13, notes_ct=?14
-                 WHERE id=?15",
+                "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6, password_changed_at=?7,
+                 username_nonce=?8, username_ct=?9, email_nonce=?10, email_ct=?11,
+                 password_nonce=?12, password_ct=?13, notes_nonce=?14, notes_ct=?15
+                 WHERE id=?16",
                 params![
                     input.title,
                     input.website,
@@ -351,6 +365,7 @@ pub fn update_item(
                     tags_json,
                     input.favorite as i64,
                     now,
+                    password_changed_at,
                     username_nonce,
                     username_ct,
                     email_nonce,
@@ -397,6 +412,60 @@ pub fn delete_item(conn: &Connection, id: &str) -> Result<(), VaultError> {
     if changed == 0 {
         return Err(VaultError::NotFound);
     }
+    Ok(())
+}
+
+pub fn list_health_inputs(conn: &Connection, key: &[u8; 32]) -> Result<Vec<HealthInput>, VaultError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, title, password_nonce, password_ct, password_changed_at FROM items",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Vec<u8>>(2)?,
+            row.get::<_, Vec<u8>>(3)?,
+            row.get::<_, String>(4)?,
+        ))
+    })?;
+
+    rows.map(|r| {
+        let (item_id, title, nonce, ct, password_changed_at) = r?;
+        let bytes = aead::decrypt(key, &nonce, &ct).map_err(|e| VaultError::Crypto(e.to_string()))?;
+        let password = String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))?;
+        Ok(HealthInput {
+            item_id,
+            title,
+            password,
+            password_changed_at,
+        })
+    })
+    .collect::<Result<Vec<_>, VaultError>>()
+}
+
+pub fn list_breach_status(conn: &Connection) -> Result<Vec<BreachStatusEntry>, VaultError> {
+    let mut stmt = conn.prepare("SELECT item_id, breached, checked_at FROM breach_status")?;
+    let rows = stmt.query_map([], |row| {
+        Ok(BreachStatusEntry {
+            item_id: row.get(0)?,
+            breached: row.get::<_, i64>(1)? != 0,
+            checked_at: row.get(2)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(VaultError::from)
+}
+
+pub fn upsert_breach_status(
+    conn: &Connection,
+    item_id: &str,
+    breached: bool,
+    checked_at: &str,
+) -> Result<(), VaultError> {
+    conn.execute(
+        "INSERT INTO breach_status (item_id, breached, checked_at) VALUES (?1,?2,?3)
+         ON CONFLICT(item_id) DO UPDATE SET breached = excluded.breached, checked_at = excluded.checked_at",
+        params![item_id, breached as i64, checked_at],
+    )?;
     Ok(())
 }
 
@@ -644,6 +713,82 @@ mod item_tests {
             .query_row("SELECT COUNT(*) FROM password_history", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn changing_password_bumps_password_changed_at() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let before: String = conn
+            .query_row(
+                "SELECT password_changed_at FROM items WHERE id = ?1",
+                params![summary.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        update_item(&conn, &key, &summary.id, &sample_update(Some("new-password"))).unwrap();
+
+        let after: String = conn
+            .query_row(
+                "SELECT password_changed_at FROM items WHERE id = ?1",
+                params![summary.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn editing_other_fields_does_not_bump_password_changed_at() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let before: String = conn
+            .query_row(
+                "SELECT password_changed_at FROM items WHERE id = ?1",
+                params![summary.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        update_item(&conn, &key, &summary.id, &sample_update(None)).unwrap();
+
+        let after: String = conn
+            .query_row(
+                "SELECT password_changed_at FROM items WHERE id = ?1",
+                params![summary.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn list_health_inputs_decrypts_passwords_for_all_items() {
+        let (conn, key) = setup_with_key();
+        insert_item(&conn, &key, &sample_input()).unwrap();
+        let inputs = list_health_inputs(&conn, &key).unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].password, "correct-horse-battery-staple");
+        assert_eq!(inputs[0].title, "GitHub");
+    }
+
+    #[test]
+    fn breach_status_upsert_then_list_roundtrips() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        upsert_breach_status(&conn, &summary.id, true, "2026-01-01T00:00:00Z").unwrap();
+
+        let statuses = list_breach_status(&conn).unwrap();
+        assert_eq!(statuses.len(), 1);
+        assert!(statuses[0].breached);
+
+        upsert_breach_status(&conn, &summary.id, false, "2026-02-01T00:00:00Z").unwrap();
+        let statuses = list_breach_status(&conn).unwrap();
+        assert_eq!(statuses.len(), 1);
+        assert!(!statuses[0].breached);
     }
 
     #[test]

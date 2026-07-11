@@ -158,6 +158,8 @@ const CLIPBOARD_CLEAR_OPTIONS: { label: string; value: number | null }[] = [
 function SecurityPanel() {
   const clipboardClearSeconds = useAppStore((s) => s.clipboardClearSeconds);
   const setClipboardClearSeconds = useAppStore((s) => s.setClipboardClearSeconds);
+  const breachCheckEnabled = useAppStore((s) => s.breachCheckEnabled);
+  const setBreachCheckEnabled = useAppStore((s) => s.setBreachCheckEnabled);
 
   return (
     <div className="max-w-xl">
@@ -192,6 +194,20 @@ function SecurityPanel() {
         </SettingGroup>
         <SettingGroup title="Unlock methods">
           <SettingRow label="Windows Hello" description="Unlock with biometrics" control={<Toggle label="Windows Hello" checked={false} disabled hideLabel />} />
+        </SettingGroup>
+        <SettingGroup title="Privacy">
+          <SettingRow
+            label="Check passwords against known breaches"
+            description="Sends only a 5-character hash prefix to the free HIBP Pwned Passwords API — never your password. Off by default."
+            control={
+              <Toggle
+                label="Check passwords against known breaches"
+                checked={breachCheckEnabled}
+                onChange={setBreachCheckEnabled}
+                hideLabel
+              />
+            }
+          />
         </SettingGroup>
       </div>
     </div>

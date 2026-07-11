@@ -64,7 +64,8 @@ export type VaultErrorKind =
   | "Db"
   | "Crypto"
   | "Generator"
-  | "Clipboard";
+  | "Clipboard"
+  | "Network";
 
 export interface VaultError {
   kind: VaultErrorKind;
@@ -89,4 +90,29 @@ export interface GeneratedPassword {
   password: string;
   entropyBits: number;
   strengthLabel: "Weak" | "Fair" | "Good" | "Strong" | "Excellent";
+}
+
+export interface ItemHealth {
+  itemId: string;
+  title: string;
+  weak: boolean;
+  reused: boolean;
+  old: boolean;
+  entropyBits: number;
+}
+
+export interface HealthReport {
+  score: number;
+  weakCount: number;
+  reusedCount: number;
+  oldCount: number;
+  avgLength: number;
+  avgEntropyBits: number;
+  offenders: ItemHealth[];
+}
+
+export interface BreachStatusEntry {
+  itemId: string;
+  breached: boolean;
+  checkedAt: string;
 }

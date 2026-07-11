@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BreachStatusEntry,
   GeneratedPassword,
   GeneratorOptions,
+  HealthReport,
   ItemDetail,
   ItemInput,
   ItemSummary,
@@ -44,4 +46,8 @@ export const vaultService = {
   copySecret: (text: string) => invoke<void>("copy_secret", { text }),
   clearClipboardIfUnchanged: (expected: string) =>
     invoke<void>("clear_clipboard_if_unchanged", { expected }),
+
+  computeHealth: () => invoke<HealthReport>("compute_health"),
+  listBreachStatus: () => invoke<BreachStatusEntry[]>("list_breach_status"),
+  recheckBreaches: () => invoke<BreachStatusEntry[]>("recheck_breaches"),
 };

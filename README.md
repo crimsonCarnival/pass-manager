@@ -7,8 +7,10 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 > key derivation, XChaCha20-Poly1305 field-level encryption, SQLite storage, and
 > full Login item CRUD. The password generator and clipboard are real too: CSPRNG
 > generation with entropy/strength scoring, system clipboard with configurable
-> auto-clear, and password history on every change. Health dashboard and most of
-> settings are still polished UI shells over placeholder data. See [Roadmap](#roadmap).
+> auto-clear, and password history on every change. The health dashboard is real
+> too: local weak/reused/old detection with a computed score, plus opt-in HIBP
+> Pwned Passwords breach checking. Most of Settings is still placeholders. See
+> [Roadmap](#roadmap).
 
 ## Vision
 
@@ -56,8 +58,12 @@ pnpm tauri build
   a configurable auto-clear delay (Settings → Security).
 - Password history: every password change is kept, viewable and copyable from
   the item detail view.
-- Password health dashboard (placeholder figures).
-- Sectioned settings; live light/dark theme and clipboard auto-clear.
+- Password health dashboard: real weak/reused/old-password detection and a
+  computed score, entirely local. Optional HIBP Pwned Passwords breach
+  checking (off by default, k-anonymity — only a hash prefix ever leaves the
+  device), cached with a manual recheck.
+- Sectioned settings; live light/dark theme, clipboard auto-clear, and the
+  breach-check opt-in.
 
 Auto-lock, biometrics, and the other item types/features below are not yet
 built.
@@ -68,7 +74,8 @@ built.
 2. ~~Password generator + strength/entropy~~ — done: CSPRNG generation, real
    clipboard with auto-clear, password history.
 3. Item types + custom fields + search.
-4. Health dashboard + breach detection (HIBP k-anonymity).
+4. ~~Health dashboard + breach detection~~ — done: local scoring, opt-in HIBP
+   k-anonymity check.
 5. TOTP, attachments, QR.
 6. Import/export, backup/restore.
 7. Biometrics, multiple vaults, portable mode, polish.

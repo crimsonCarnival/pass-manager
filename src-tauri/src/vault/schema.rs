@@ -23,6 +23,7 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             favorite INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             modified_at TEXT NOT NULL,
+            password_changed_at TEXT NOT NULL DEFAULT '',
             username_nonce BLOB, username_ct BLOB,
             email_nonce BLOB, email_ct BLOB,
             password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
@@ -37,8 +38,34 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             changed_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_password_history_item ON password_history(item_id);
+        CREATE TABLE IF NOT EXISTS breach_status (
+            item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+            breached INTEGER NOT NULL,
+            checked_at TEXT NOT NULL
+        );
         ",
     )?;
+    migrate_password_changed_at(conn)?;
+    Ok(())
+}
+
+/// Vaults created before password history/health existed lack this column.
+/// The bundled SQLite version here doesn't support `ADD COLUMN IF NOT
+/// EXISTS`, so existence is checked via `PRAGMA table_info` instead.
+fn migrate_password_changed_at(conn: &Connection) -> Result<(), VaultError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(items)")?;
+    let has_column = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?
+        .iter()
+        .any(|name| name == "password_changed_at");
+
+    if !has_column {
+        conn.execute_batch(
+            "ALTER TABLE items ADD COLUMN password_changed_at TEXT NOT NULL DEFAULT '';
+             UPDATE items SET password_changed_at = modified_at WHERE password_changed_at = '';",
+        )?;
+    }
     Ok(())
 }
 
@@ -69,5 +96,37 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         initialize_schema(&conn).unwrap();
         initialize_schema(&conn).unwrap();
+    }
+
+    #[test]
+    fn backfills_password_changed_at_on_pre_existing_items_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        // Simulate a vault created before password_changed_at existed.
+        conn.execute_batch(
+            "CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                website TEXT,
+                category TEXT NOT NULL,
+                tags TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                modified_at TEXT NOT NULL,
+                username_nonce BLOB, username_ct BLOB,
+                email_nonce BLOB, email_ct BLOB,
+                password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
+                notes_nonce BLOB, notes_ct BLOB
+            );
+            INSERT INTO items (id, title, category, tags, created_at, modified_at, password_nonce, password_ct)
+            VALUES ('x', 'Old', 'Personal', '[]', '2025-01-01T00:00:00Z', '2025-06-01T00:00:00Z', x'00', x'00');",
+        )
+        .unwrap();
+
+        initialize_schema(&conn).unwrap();
+
+        let changed_at: String = conn
+            .query_row("SELECT password_changed_at FROM items WHERE id = 'x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(changed_at, "2025-06-01T00:00:00Z");
     }
 }

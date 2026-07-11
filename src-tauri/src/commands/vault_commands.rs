@@ -76,7 +76,7 @@ pub fn lock_vault(state: State<SessionState>) -> Result<(), VaultError> {
     Ok(())
 }
 
-fn with_session<T>(
+pub(super) fn with_session<T>(
     state: &State<SessionState>,
     f: impl FnOnce(&VaultSession) -> Result<T, VaultError>,
 ) -> Result<T, VaultError> {
