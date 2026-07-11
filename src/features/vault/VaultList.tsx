@@ -3,10 +3,10 @@ import { SearchBar } from "../../components/ui/SearchBar";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { formatRelative } from "../../utils/time";
-import type { LoginItem } from "../../types";
+import type { ItemSummary } from "../../types";
 
 interface VaultListProps {
-  items: LoginItem[];
+  items: ItemSummary[];
   query: string;
   onQueryChange: (q: string) => void;
   selectedId: string | null;
@@ -37,7 +37,9 @@ export function VaultList({
       <ul className="flex-1 overflow-y-auto px-2 pb-2">
         {items.length === 0 ? (
           <li className="px-3 py-10 text-center text-sm text-muted">
-            No entries match “{query}”. Try a different term.
+            {query
+              ? `No entries match "${query}".`
+              : "No entries yet. Create your first one."}
           </li>
         ) : (
           items.map((item) => (
@@ -59,7 +61,7 @@ function VaultListItem({
   active,
   onClick,
 }: {
-  item: LoginItem;
+  item: ItemSummary;
   active: boolean;
   onClick: () => void;
 }) {
@@ -86,7 +88,13 @@ function VaultListItem({
               <ShieldCheck size={12} className="shrink-0 text-success" />
             )}
           </div>
-          <div className="truncate text-xs text-muted">{item.username}</div>
+          {/* Username is encrypted and not part of ItemSummary — showing it here
+              would require decrypting every row just to render the list, which
+              defeats the point of the plaintext/encrypted field split. Website
+              is plaintext and a reasonable substitute subtitle. */}
+          <div className="truncate text-xs text-muted">
+            {item.website || item.category}
+          </div>
           <div className="mt-1.5 flex items-center gap-2">
             <Badge tone="neutral">{item.category}</Badge>
             <span className="truncate text-[11px] text-muted">

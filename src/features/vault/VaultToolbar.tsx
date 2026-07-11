@@ -7,18 +7,21 @@ import {
 } from "../../components/ui/Toolbar";
 import { useAppStore } from "../../store/useAppStore";
 
+interface VaultToolbarProps {
+  onNewEntry: () => void;
+}
+
 /**
- * Vault action toolbar. Present in the layout now; actions that need backend
- * work (create/import/export) are disabled with a hint. Generator and Lock are
- * navigation/state only, so they work today.
+ * Vault action toolbar. New Entry, Generator and Lock are functional; Import
+ * and Export need file-handling work that's out of scope for this slice.
  */
-export function VaultToolbar() {
+export function VaultToolbar({ onNewEntry }: VaultToolbarProps) {
   const setSection = useAppStore((s) => s.setSection);
   const lock = useAppStore((s) => s.lock);
 
   return (
     <Toolbar>
-      <Button variant="primary" icon={<Plus size={15} />} disabled>
+      <Button variant="primary" icon={<Plus size={15} />} onClick={onNewEntry}>
         New Entry
       </Button>
       <Button variant="ghost" size="sm" icon={<Upload size={15} />} disabled>
@@ -37,7 +40,12 @@ export function VaultToolbar() {
         Generator
       </Button>
       <ToolbarSpacer />
-      <Button variant="ghost" size="sm" icon={<Lock size={15} />} onClick={lock}>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<Lock size={15} />}
+        onClick={() => lock()}
+      >
         Lock
       </Button>
     </Toolbar>
