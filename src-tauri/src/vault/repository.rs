@@ -2,7 +2,7 @@ use rusqlite::{params, Connection};
 use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
-use crate::vault::model::{ItemSummary, NewItemInput};
+use crate::vault::model::{ItemDetail, ItemSummary, NewItemInput};
 
 use super::error::VaultError;
 
@@ -165,6 +165,85 @@ pub fn list_item_summaries(conn: &Connection) -> Result<Vec<ItemSummary>, VaultE
     rows.collect::<Result<Vec<_>, _>>().map_err(VaultError::from)
 }
 
+pub fn get_item_detail(conn: &Connection, key: &[u8; 32], id: &str) -> Result<ItemDetail, VaultError> {
+    let row = conn
+        .query_row(
+            "SELECT id, title, website, category, tags, favorite, created_at, modified_at,
+                    username_nonce, username_ct, email_nonce, email_ct, notes_nonce, notes_ct
+             FROM items WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, Option<Vec<u8>>>(8)?,
+                    row.get::<_, Option<Vec<u8>>>(9)?,
+                    row.get::<_, Option<Vec<u8>>>(10)?,
+                    row.get::<_, Option<Vec<u8>>>(11)?,
+                    row.get::<_, Option<Vec<u8>>>(12)?,
+                    row.get::<_, Option<Vec<u8>>>(13)?,
+                ))
+            },
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => VaultError::NotFound,
+            other => VaultError::from(other),
+        })?;
+
+    let (
+        id,
+        title,
+        website,
+        category,
+        tags_json,
+        favorite,
+        created_at,
+        modified_at,
+        username_nonce,
+        username_ct,
+        email_nonce,
+        email_ct,
+        notes_nonce,
+        notes_ct,
+    ) = row;
+
+    Ok(ItemDetail {
+        id,
+        title,
+        website,
+        category,
+        tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+        favorite: favorite != 0,
+        created_at,
+        modified_at,
+        username: decrypt_optional(key, &username_nonce, &username_ct)?,
+        email: decrypt_optional(key, &email_nonce, &email_ct)?,
+        notes: decrypt_optional(key, &notes_nonce, &notes_ct)?,
+    })
+}
+
+pub fn reveal_password(conn: &Connection, key: &[u8; 32], id: &str) -> Result<String, VaultError> {
+    let (nonce, ct): (Vec<u8>, Vec<u8>) = conn
+        .query_row(
+            "SELECT password_nonce, password_ct FROM items WHERE id = ?1",
+            params![id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => VaultError::NotFound,
+            other => VaultError::from(other),
+        })?;
+
+    let bytes = aead::decrypt(key, &nonce, &ct).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,5 +330,41 @@ mod item_tests {
         let b = insert_item(&conn, &key, &sample_input()).unwrap();
         assert_ne!(a.id, b.id);
         assert!(!a.created_at.is_empty());
+    }
+
+    #[test]
+    fn get_item_detail_decrypts_username_email_notes() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert_eq!(detail.username.as_deref(), Some("gburpy"));
+        assert_eq!(detail.email.as_deref(), Some("gburpy@gmail.com"));
+        assert_eq!(detail.notes.as_deref(), Some("recovery codes in 1Password"));
+    }
+
+    #[test]
+    fn get_item_detail_for_missing_id_returns_not_found() {
+        let (conn, _key) = setup_with_key();
+        let result = get_item_detail(&conn, &_key, "does-not-exist");
+        assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn reveal_password_decrypts_correctly() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let pw = reveal_password(&conn, &key, &summary.id).unwrap();
+        assert_eq!(pw, "correct-horse-battery-staple");
+    }
+
+    #[test]
+    fn raw_database_bytes_do_not_contain_plaintext_password() {
+        let (conn, key) = setup_with_key();
+        insert_item(&conn, &key, &sample_input()).unwrap();
+        let ct: Vec<u8> = conn
+            .query_row("SELECT password_ct FROM items LIMIT 1", [], |row| row.get(0))
+            .unwrap();
+        let needle = b"correct-horse-battery-staple";
+        assert!(!ct.windows(needle.len()).any(|w| w == needle));
     }
 }
