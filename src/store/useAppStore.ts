@@ -5,6 +5,8 @@ import { vaultService } from "../services/vault";
 const THEME_KEY = "mypsswds.theme";
 const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
 const BREACH_CHECK_KEY = "mypsswds.breachCheckEnabled";
+const AUTO_LOCK_KEY = "mypsswds.autoLockMinutes";
+const LOCK_ON_MINIMIZE_KEY = "mypsswds.lockOnMinimize";
 
 export interface Toast {
   id: number;
@@ -32,6 +34,13 @@ function readInitialClipboardClear(): number | null {
   return Number.isFinite(n) && n > 0 ? n : 30;
 }
 
+function readInitialAutoLockMinutes(): number | null {
+  const saved = localStorage.getItem(AUTO_LOCK_KEY);
+  if (saved === "off") return null;
+  const n = Number(saved);
+  return Number.isFinite(n) && n > 0 ? n : 5;
+}
+
 export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked" | "error";
 
 interface AppState {
@@ -44,6 +53,9 @@ interface AppState {
   clipboardClearSeconds: number | null;
   /** Opt-in HIBP Pwned Passwords check — default off, no network call unless enabled. */
   breachCheckEnabled: boolean;
+  /** Minutes of inactivity before auto-lock; null = never. */
+  autoLockMinutes: number | null;
+  lockOnMinimize: boolean;
 
   // --- vault lifecycle ---
   checkVault: () => Promise<void>;
@@ -66,6 +78,10 @@ interface AppState {
   // --- privacy ---
   setBreachCheckEnabled: (enabled: boolean) => void;
 
+  // --- auto-lock ---
+  setAutoLockMinutes: (minutes: number | null) => void;
+  setLockOnMinimize: (enabled: boolean) => void;
+
   // --- toasts ---
   pushToast: (message: string) => void;
   dismissToast: (id: number) => void;
@@ -79,6 +95,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   toasts: [],
   clipboardClearSeconds: readInitialClipboardClear(),
   breachCheckEnabled: localStorage.getItem(BREACH_CHECK_KEY) === "true",
+  autoLockMinutes: readInitialAutoLockMinutes(),
+  lockOnMinimize: localStorage.getItem(LOCK_ON_MINIMIZE_KEY) === "true",
 
   checkVault: async () => {
     try {
@@ -136,6 +154,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   setBreachCheckEnabled: (enabled) => {
     localStorage.setItem(BREACH_CHECK_KEY, String(enabled));
     set({ breachCheckEnabled: enabled });
+  },
+
+  setAutoLockMinutes: (minutes) => {
+    localStorage.setItem(AUTO_LOCK_KEY, minutes === null ? "off" : String(minutes));
+    set({ autoLockMinutes: minutes });
+  },
+
+  setLockOnMinimize: (enabled) => {
+    localStorage.setItem(LOCK_ON_MINIMIZE_KEY, String(enabled));
+    set({ lockOnMinimize: enabled });
   },
 
   pushToast: (message) => {

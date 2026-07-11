@@ -155,20 +155,58 @@ const CLIPBOARD_CLEAR_OPTIONS: { label: string; value: number | null }[] = [
   { label: "60 s", value: 60 },
 ];
 
+const AUTO_LOCK_OPTIONS: { label: string; value: number | null }[] = [
+  { label: "Off", value: null },
+  { label: "1 min", value: 1 },
+  { label: "5 min", value: 5 },
+  { label: "15 min", value: 15 },
+  { label: "30 min", value: 30 },
+];
+
 function SecurityPanel() {
   const clipboardClearSeconds = useAppStore((s) => s.clipboardClearSeconds);
   const setClipboardClearSeconds = useAppStore((s) => s.setClipboardClearSeconds);
   const breachCheckEnabled = useAppStore((s) => s.breachCheckEnabled);
   const setBreachCheckEnabled = useAppStore((s) => s.setBreachCheckEnabled);
+  const autoLockMinutes = useAppStore((s) => s.autoLockMinutes);
+  const setAutoLockMinutes = useAppStore((s) => s.setAutoLockMinutes);
+  const lockOnMinimize = useAppStore((s) => s.lockOnMinimize);
+  const setLockOnMinimize = useAppStore((s) => s.setLockOnMinimize);
 
   return (
     <div className="max-w-xl">
       <SectionHeader title="Security" description="How the vault locks and protects secrets." />
       <div className="mt-6">
         <SettingGroup title="Auto-lock">
-          <SettingRow label="Lock after inactivity" control={readOnly("5 min")} />
-          <SettingRow label="Lock on system sleep" control={<Toggle label="Lock on sleep" checked disabled hideLabel />} />
-          <SettingRow label="Lock on minimize" control={<Toggle label="Lock on minimize" checked={false} disabled hideLabel />} />
+          <SettingRow
+            label="Lock after inactivity"
+            control={
+              <select
+                value={autoLockMinutes ?? "off"}
+                onChange={(e) =>
+                  setAutoLockMinutes(e.target.value === "off" ? null : Number(e.target.value))
+                }
+                className="rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs outline-none focus:border-primary"
+              >
+                {AUTO_LOCK_OPTIONS.map(({ label, value }) => (
+                  <option key={label} value={value ?? "off"}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingRow
+            label="Lock on minimize"
+            control={
+              <Toggle
+                label="Lock on minimize"
+                checked={lockOnMinimize}
+                onChange={setLockOnMinimize}
+                hideLabel
+              />
+            }
+          />
         </SettingGroup>
         <SettingGroup title="Clipboard">
           <SettingRow
