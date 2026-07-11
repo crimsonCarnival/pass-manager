@@ -58,6 +58,13 @@ pub struct ItemInput {
     pub notes: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordHistoryEntry {
+    pub id: String,
+    pub changed_at: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

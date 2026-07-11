@@ -19,11 +19,13 @@ const inputClass =
 interface ItemFormProps {
   mode: "create" | "edit";
   initial: ItemDetail | null;
+  /** Pre-fills the password field, e.g. from the generator. Create mode only. */
+  initialPassword?: string;
   onClose: () => void;
   onSaved: (summary: ItemSummary) => void;
 }
 
-export function ItemForm({ mode, initial, onClose, onSaved }: ItemFormProps) {
+export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: ItemFormProps) {
   const pushToast = useAppStore((s) => s.pushToast);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [website, setWebsite] = useState(initial?.website ?? "");
@@ -32,7 +34,7 @@ export function ItemForm({ mode, initial, onClose, onSaved }: ItemFormProps) {
   );
   const [username, setUsername] = useState(initial?.username ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(initialPassword ?? "");
   const [showPassword, setShowPassword] = useState(false);
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");

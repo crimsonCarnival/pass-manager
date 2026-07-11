@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  GeneratedPassword,
+  GeneratorOptions,
   ItemDetail,
   ItemInput,
   ItemSummary,
   NewItemInput,
+  PasswordHistoryEntry,
   VaultError,
 } from "../types";
 
@@ -30,4 +33,15 @@ export const vaultService = {
   deleteItem: (id: string) => invoke<void>("delete_item", { id }),
   toggleFavorite: (id: string) =>
     invoke<ItemSummary>("toggle_favorite", { id }),
+
+  listPasswordHistory: (itemId: string) =>
+    invoke<PasswordHistoryEntry[]>("list_password_history", { itemId }),
+  revealHistoryPassword: (historyId: string) =>
+    invoke<string>("reveal_history_password", { historyId }),
+
+  generatePassword: (options: GeneratorOptions) =>
+    invoke<GeneratedPassword>("generate_password", { options }),
+  copySecret: (text: string) => invoke<void>("copy_secret", { text }),
+  clearClipboardIfUnchanged: (expected: string) =>
+    invoke<void>("clear_clipboard_if_unchanged", { expected }),
 };

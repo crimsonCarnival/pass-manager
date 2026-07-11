@@ -5,8 +5,10 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 
 > **Status: work in progress.** The crypto + vault spine is done: real Argon2id
 > key derivation, XChaCha20-Poly1305 field-level encryption, SQLite storage, and
-> full Login item CRUD. Generator, health dashboard, and settings are still
-> polished UI shells over placeholder data. See [Roadmap](#roadmap).
+> full Login item CRUD. The password generator and clipboard are real too: CSPRNG
+> generation with entropy/strength scoring, system clipboard with configurable
+> auto-clear, and password history on every change. Health dashboard and most of
+> settings are still polished UI shells over placeholder data. See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -48,18 +50,23 @@ pnpm tauri build
 - Full Login item CRUD: create, edit, delete, favorite — all fields except
   title/website/category/tags/timestamps are encrypted at rest.
 - Vault list + details backed by real SQLite storage, search (Ctrl/⌘+K).
-- Password generator layout (controls live, output is a fixed sample).
+- Password generator: CSPRNG generation in the Rust backend, live entropy/
+  strength scoring, save straight to a new vault item.
+- System clipboard copy (generator output and every vault detail field), with
+  a configurable auto-clear delay (Settings → Security).
+- Password history: every password change is kept, viewable and copyable from
+  the item detail view.
 - Password health dashboard (placeholder figures).
-- Sectioned settings; live light/dark theme.
+- Sectioned settings; live light/dark theme and clipboard auto-clear.
 
-Clipboard access is not wired yet — copy actions are clearly labelled as a
-preview. Auto-lock, biometrics, and the other item types/features below are
-not yet built.
+Auto-lock, biometrics, and the other item types/features below are not yet
+built.
 
 ## Roadmap
 
 1. ~~Crypto + vault spine~~ — done: Argon2id, XChaCha20-Poly1305, SQLite, real unlock, Login CRUD.
-2. Password generator + strength/entropy.
+2. ~~Password generator + strength/entropy~~ — done: CSPRNG generation, real
+   clipboard with auto-clear, password history.
 3. Item types + custom fields + search.
 4. Health dashboard + breach detection (HIBP k-anonymity).
 5. TOTP, attachments, QR.

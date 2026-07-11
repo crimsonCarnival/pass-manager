@@ -29,6 +29,14 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             notes_nonce BLOB, notes_ct BLOB
         );
         CREATE INDEX IF NOT EXISTS idx_items_title ON items(title);
+        CREATE TABLE IF NOT EXISTS password_history (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+            password_nonce BLOB NOT NULL,
+            password_ct BLOB NOT NULL,
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_password_history_item ON password_history(item_id);
         ",
     )?;
     Ok(())

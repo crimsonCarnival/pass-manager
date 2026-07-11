@@ -62,9 +62,31 @@ export type VaultErrorKind =
   | "NotFound"
   | "Io"
   | "Db"
-  | "Crypto";
+  | "Crypto"
+  | "Generator"
+  | "Clipboard";
 
 export interface VaultError {
   kind: VaultErrorKind;
   message?: string;
+}
+
+export interface PasswordHistoryEntry {
+  id: string;
+  changedAt: string;
+}
+
+export interface GeneratorOptions {
+  length: number;
+  uppercase: boolean;
+  lowercase: boolean;
+  numbers: boolean;
+  symbols: boolean;
+  excludeAmbiguous: boolean;
+}
+
+export interface GeneratedPassword {
+  password: string;
+  entropyBits: number;
+  strengthLabel: "Weak" | "Fair" | "Good" | "Strong" | "Excellent";
 }

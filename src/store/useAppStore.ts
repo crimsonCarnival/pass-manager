@@ -3,6 +3,7 @@ import type { Section, Theme } from "../types";
 import { vaultService } from "../services/vault";
 
 const THEME_KEY = "mypsswds.theme";
+const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
 
 export interface Toast {
   id: number;
@@ -23,6 +24,13 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
+function readInitialClipboardClear(): number | null {
+  const saved = localStorage.getItem(CLIPBOARD_CLEAR_KEY);
+  if (saved === "off") return null;
+  const n = Number(saved);
+  return Number.isFinite(n) && n > 0 ? n : 30;
+}
+
 export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked" | "error";
 
 interface AppState {
@@ -31,6 +39,8 @@ interface AppState {
   selectedItemId: string | null;
   theme: Theme;
   toasts: Toast[];
+  /** Seconds before an app-initiated clipboard write auto-clears; null = never. */
+  clipboardClearSeconds: number | null;
 
   // --- vault lifecycle ---
   checkVault: () => Promise<void>;
@@ -46,6 +56,10 @@ interface AppState {
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
 
+  // --- clipboard ---
+  setClipboardClearSeconds: (seconds: number | null) => void;
+  copyToClipboard: (text: string) => Promise<void>;
+
   // --- toasts ---
   pushToast: (message: string) => void;
   dismissToast: (id: number) => void;
@@ -57,6 +71,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedItemId: null,
   theme: readInitialTheme(),
   toasts: [],
+  clipboardClearSeconds: readInitialClipboardClear(),
 
   checkVault: async () => {
     try {
@@ -94,6 +109,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme);
     set({ theme });
+  },
+
+  setClipboardClearSeconds: (seconds) => {
+    localStorage.setItem(CLIPBOARD_CLEAR_KEY, seconds === null ? "off" : String(seconds));
+    set({ clipboardClearSeconds: seconds });
+  },
+
+  copyToClipboard: async (text) => {
+    await vaultService.copySecret(text);
+    const seconds = get().clipboardClearSeconds;
+    if (seconds !== null) {
+      setTimeout(() => {
+        void vaultService.clearClipboardIfUnchanged(text);
+      }, seconds * 1000);
+    }
   },
 
   pushToast: (message) => {

@@ -2,7 +2,7 @@ use rusqlite::{params, Connection};
 use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
-use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput};
+use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
 
 use super::error::VaultError;
 
@@ -261,6 +261,58 @@ pub fn reveal_password(conn: &Connection, key: &[u8; 32], id: &str) -> Result<St
     String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))
 }
 
+fn fetch_password_ciphertext(
+    conn: &Connection,
+    id: &str,
+) -> Result<Option<(Vec<u8>, Vec<u8>)>, VaultError> {
+    conn.query_row(
+        "SELECT password_nonce, password_ct FROM items WHERE id = ?1",
+        params![id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .map(Some)
+    .or_else(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => Ok(None),
+        other => Err(VaultError::from(other)),
+    })
+}
+
+pub fn list_password_history(
+    conn: &Connection,
+    item_id: &str,
+) -> Result<Vec<PasswordHistoryEntry>, VaultError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, changed_at FROM password_history WHERE item_id = ?1 ORDER BY changed_at DESC",
+    )?;
+    let rows = stmt.query_map(params![item_id], |row| {
+        Ok(PasswordHistoryEntry {
+            id: row.get(0)?,
+            changed_at: row.get(1)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(VaultError::from)
+}
+
+pub fn reveal_history_password(
+    conn: &Connection,
+    key: &[u8; 32],
+    history_id: &str,
+) -> Result<String, VaultError> {
+    let (nonce, ct): (Vec<u8>, Vec<u8>) = conn
+        .query_row(
+            "SELECT password_nonce, password_ct FROM password_history WHERE id = ?1",
+            params![history_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::QueryReturnedNoRows => VaultError::NotFound,
+            other => VaultError::from(other),
+        })?;
+
+    let bytes = aead::decrypt(key, &nonce, &ct).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))
+}
+
 pub fn update_item(
     conn: &Connection,
     key: &[u8; 32],
@@ -275,6 +327,16 @@ pub fn update_item(
 
     let changed = match &input.password {
         Some(password) => {
+            let current = reveal_password(conn, key, id).ok();
+            if current.as_deref() != Some(password.as_str()) {
+                if let Some((old_nonce, old_ct)) = fetch_password_ciphertext(conn, id)? {
+                    conn.execute(
+                        "INSERT INTO password_history (id, item_id, password_nonce, password_ct, changed_at)
+                         VALUES (?1,?2,?3,?4,?5)",
+                        params![Uuid::new_v4().to_string(), id, old_nonce, old_ct, now],
+                    )?;
+                }
+            }
             let (password_nonce, password_ct) = aead::encrypt(key, password.as_bytes())
                 .map_err(|e| VaultError::Crypto(e.to_string()))?;
             conn.execute(
@@ -400,6 +462,7 @@ mod item_tests {
 
     fn setup_with_key() -> (Connection, [u8; 32]) {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         initialize_schema(&conn).unwrap();
         let key = create_vault_meta(&conn, "test-master-password").unwrap();
         (conn, key)
@@ -532,6 +595,55 @@ mod item_tests {
         let (conn, _key) = setup_with_key();
         let result = delete_item(&conn, "does-not-exist");
         assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn changing_password_records_old_one_in_history() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        update_item(&conn, &key, &summary.id, &sample_update(Some("new-password"))).unwrap();
+
+        let history = list_password_history(&conn, &summary.id).unwrap();
+        assert_eq!(history.len(), 1);
+        let old_pw = reveal_history_password(&conn, &key, &history[0].id).unwrap();
+        assert_eq!(old_pw, "correct-horse-battery-staple");
+    }
+
+    #[test]
+    fn updating_without_changing_password_does_not_grow_history() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        update_item(
+            &conn,
+            &key,
+            &summary.id,
+            &sample_update(Some("correct-horse-battery-staple")),
+        )
+        .unwrap();
+
+        assert!(list_password_history(&conn, &summary.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn creating_an_item_does_not_write_history() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        assert!(list_password_history(&conn, &summary.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn deleting_an_item_cascades_to_its_password_history() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        update_item(&conn, &key, &summary.id, &sample_update(Some("new-password"))).unwrap();
+        assert_eq!(list_password_history(&conn, &summary.id).unwrap().len(), 1);
+
+        delete_item(&conn, &summary.id).unwrap();
+
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM password_history", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
     }
 
     #[test]

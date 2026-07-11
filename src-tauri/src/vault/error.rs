@@ -10,6 +10,8 @@ pub enum VaultError {
     Io(String),
     Db(String),
     Crypto(String),
+    Generator(String),
+    Clipboard(String),
 }
 
 impl std::fmt::Display for VaultError {
@@ -22,6 +24,8 @@ impl std::fmt::Display for VaultError {
             VaultError::Io(m) => write!(f, "io error: {m}"),
             VaultError::Db(m) => write!(f, "database error: {m}"),
             VaultError::Crypto(m) => write!(f, "crypto error: {m}"),
+            VaultError::Generator(m) => write!(f, "generator error: {m}"),
+            VaultError::Clipboard(m) => write!(f, "clipboard error: {m}"),
         }
     }
 }

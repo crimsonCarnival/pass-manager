@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use tauri::{Manager, State};
 use zeroize::Zeroize;
 
-use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput};
+use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
 use crate::vault::repository;
 use crate::vault::schema;
 use crate::vault::session::{SessionState, VaultSession};
@@ -16,13 +16,21 @@ fn vault_db_path(app: &tauri::AppHandle) -> Result<PathBuf, VaultError> {
     Ok(dir.join("vault.db"))
 }
 
+/// Opens the DB with foreign keys enabled — SQLite has them off by default per
+/// connection, and password_history's ON DELETE CASCADE relies on this.
+fn open_connection(path: &PathBuf) -> Result<Connection, VaultError> {
+    let conn = Connection::open(path)?;
+    conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+    Ok(conn)
+}
+
 #[tauri::command]
 pub fn vault_exists(app: tauri::AppHandle) -> Result<bool, VaultError> {
     let path = vault_db_path(&app)?;
     if !path.exists() {
         return Ok(false);
     }
-    let conn = Connection::open(&path)?;
+    let conn = open_connection(&path)?;
     repository::vault_meta_exists(&conn)
 }
 
@@ -33,7 +41,7 @@ pub fn create_vault(
     master_password: String,
 ) -> Result<(), VaultError> {
     let path = vault_db_path(&app)?;
-    let conn = Connection::open(&path)?;
+    let conn = open_connection(&path)?;
     schema::initialize_schema(&conn)?;
     if repository::vault_meta_exists(&conn)? {
         return Err(VaultError::AlreadyExists);
@@ -51,7 +59,8 @@ pub fn unlock_vault(
     master_password: String,
 ) -> Result<(), VaultError> {
     let path = vault_db_path(&app)?;
-    let conn = Connection::open(&path)?;
+    let conn = open_connection(&path)?;
+    schema::initialize_schema(&conn)?;
     let key = repository::verify_password_and_derive_key(&conn, &master_password)?;
     let mut guard = state.lock().unwrap();
     *guard = Some(VaultSession { key: key.into(), conn });
@@ -126,4 +135,24 @@ pub fn delete_item(state: State<SessionState>, id: String) -> Result<(), VaultEr
 #[tauri::command]
 pub fn toggle_favorite(state: State<SessionState>, id: String) -> Result<ItemSummary, VaultError> {
     with_session(&state, |session| repository::toggle_favorite(&session.conn, &id))
+}
+
+#[tauri::command]
+pub fn list_password_history(
+    state: State<SessionState>,
+    item_id: String,
+) -> Result<Vec<PasswordHistoryEntry>, VaultError> {
+    with_session(&state, |session| {
+        repository::list_password_history(&session.conn, &item_id)
+    })
+}
+
+#[tauri::command]
+pub fn reveal_history_password(
+    state: State<SessionState>,
+    history_id: String,
+) -> Result<String, VaultError> {
+    with_session(&state, |session| {
+        repository::reveal_history_password(&session.conn, &session.key, &history_id)
+    })
 }

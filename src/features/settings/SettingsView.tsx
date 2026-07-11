@@ -147,7 +147,18 @@ function GeneralPanel() {
   );
 }
 
+const CLIPBOARD_CLEAR_OPTIONS: { label: string; value: number | null }[] = [
+  { label: "Off", value: null },
+  { label: "10 s", value: 10 },
+  { label: "20 s", value: 20 },
+  { label: "30 s", value: 30 },
+  { label: "60 s", value: 60 },
+];
+
 function SecurityPanel() {
+  const clipboardClearSeconds = useAppStore((s) => s.clipboardClearSeconds);
+  const setClipboardClearSeconds = useAppStore((s) => s.setClipboardClearSeconds);
+
   return (
     <div className="max-w-xl">
       <SectionHeader title="Security" description="How the vault locks and protects secrets." />
@@ -158,7 +169,26 @@ function SecurityPanel() {
           <SettingRow label="Lock on minimize" control={<Toggle label="Lock on minimize" checked={false} disabled hideLabel />} />
         </SettingGroup>
         <SettingGroup title="Clipboard">
-          <SettingRow label="Clear copied secrets after" control={readOnly("30 s")} />
+          <SettingRow
+            label="Clear copied secrets after"
+            control={
+              <select
+                value={clipboardClearSeconds ?? "off"}
+                onChange={(e) =>
+                  setClipboardClearSeconds(
+                    e.target.value === "off" ? null : Number(e.target.value),
+                  )
+                }
+                className="rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs outline-none focus:border-primary"
+              >
+                {CLIPBOARD_CLEAR_OPTIONS.map(({ label, value }) => (
+                  <option key={label} value={value ?? "off"}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
         </SettingGroup>
         <SettingGroup title="Unlock methods">
           <SettingRow label="Windows Hello" description="Unlock with biometrics" control={<Toggle label="Windows Hello" checked={false} disabled hideLabel />} />

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Globe,
   User,
@@ -33,9 +33,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
 import { formatDate } from "../../utils/time";
-import type { ItemDetail } from "../../types";
-
-const COPY_HINT = "Copy is preview-only until secure clipboard handling lands.";
+import type { ItemDetail, PasswordHistoryEntry } from "../../types";
 
 interface VaultDetailProps {
   item: ItemDetail;
@@ -51,10 +49,26 @@ export function VaultDetail({
   onToggleFavorite,
 }: VaultDetailProps) {
   const pushToast = useAppStore((s) => s.pushToast);
+  const copyToClipboard = useAppStore((s) => s.copyToClipboard);
   const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const copy = () => pushToast(COPY_HINT);
+  const [history, setHistory] = useState<PasswordHistoryEntry[]>([]);
+  const [revealedHistory, setRevealedHistory] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setRevealedPassword(null);
+    setRevealedHistory({});
+    vaultService
+      .listPasswordHistory(item.id)
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  }, [item.id, item.modifiedAt]);
+
+  async function copyPlain(label: string, value: string) {
+    await copyToClipboard(value);
+    pushToast(`${label} copied to clipboard.`);
+  }
 
   async function handleToggleReveal() {
     if (revealedPassword !== null) {
@@ -70,6 +84,41 @@ export function VaultDetail({
     } finally {
       setRevealing(false);
     }
+  }
+
+  async function copyPassword() {
+    const pw = revealedPassword ?? (await vaultService.revealPassword(item.id).catch(() => null));
+    if (!pw) {
+      pushToast("Couldn't reveal password.");
+      return;
+    }
+    await copyPlain("Password", pw);
+  }
+
+  async function handleToggleHistoryReveal(entry: PasswordHistoryEntry) {
+    if (revealedHistory[entry.id] !== undefined) {
+      setRevealedHistory((h) => {
+        const next = { ...h };
+        delete next[entry.id];
+        return next;
+      });
+      return;
+    }
+    try {
+      const pw = await vaultService.revealHistoryPassword(entry.id);
+      setRevealedHistory((h) => ({ ...h, [entry.id]: pw }));
+    } catch {
+      pushToast("Couldn't reveal that password.");
+    }
+  }
+
+  async function copyHistoryPassword(entry: PasswordHistoryEntry) {
+    const pw = revealedHistory[entry.id] ?? (await vaultService.revealHistoryPassword(entry.id).catch(() => null));
+    if (!pw) {
+      pushToast("Couldn't reveal that password.");
+      return;
+    }
+    await copyPlain("Password", pw);
   }
 
   return (
@@ -123,7 +172,7 @@ export function VaultDetail({
             actions={
               <>
                 <CardAction icon={ExternalLink} label="Open website" disabled />
-                <CardAction icon={Copy} label="Copy URL" onClick={copy} />
+                <CardAction icon={Copy} label="Copy URL" onClick={() => void copyPlain("URL", item.website!)} />
               </>
             }
           >
@@ -135,7 +184,7 @@ export function VaultDetail({
           <InformationCard
             icon={User}
             label="Username"
-            actions={<CardAction icon={Copy} label="Copy username" onClick={copy} />}
+            actions={<CardAction icon={Copy} label="Copy username" onClick={() => void copyPlain("Username", item.username!)} />}
           >
             {item.username}
           </InformationCard>
@@ -148,7 +197,7 @@ export function VaultDetail({
             actions={
               <>
                 <CardAction icon={Send} label="Send email" disabled />
-                <CardAction icon={Copy} label="Copy email" onClick={copy} />
+                <CardAction icon={Copy} label="Copy email" onClick={() => void copyPlain("Email", item.email!)} />
               </>
             }
           >
@@ -169,8 +218,7 @@ export function VaultDetail({
                 disabled={revealing}
               />
               <CardAction icon={RefreshCw} label="Generate new password" disabled />
-              <CardAction icon={History} label="Password history" disabled />
-              <CardAction icon={Copy} label="Copy password" onClick={copy} />
+              <CardAction icon={Copy} label="Copy password" onClick={() => void copyPassword()} />
             </>
           }
         >
@@ -183,7 +231,7 @@ export function VaultDetail({
           <InformationCard
             icon={Tag}
             label="Notes"
-            actions={<CardAction icon={Copy} label="Copy notes" onClick={copy} />}
+            actions={<CardAction icon={Copy} label="Copy notes" onClick={() => void copyPlain("Notes", item.notes!)} />}
           >
             {item.notes}
           </InformationCard>
@@ -196,11 +244,36 @@ export function VaultDetail({
           title="One-time code (TOTP)"
           body="Add an authenticator secret to show rotating 2FA codes here."
         />
-        <ReservedBlock
-          icon={History}
-          title="Password history"
-          body="Previous passwords will be listed here once you change this one."
-        />
+        {history.length === 0 ? (
+          <ReservedBlock
+            icon={History}
+            title="Password history"
+            body="Previous passwords will be listed here once you change this one."
+          />
+        ) : (
+          <div className="rounded-xl border border-border bg-surface p-3.5">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <History size={15} className="text-muted" />
+              Password history
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {history.map((entry) => (
+                <div key={entry.id} className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate font-mono text-muted" data-selectable>
+                    {revealedHistory[entry.id] ?? "•".repeat(12)}
+                  </span>
+                  <span className="shrink-0 text-muted">{formatDate(entry.changedAt)}</span>
+                  <CardAction
+                    icon={revealedHistory[entry.id] !== undefined ? EyeOff : Eye}
+                    label={revealedHistory[entry.id] !== undefined ? "Hide" : "Reveal"}
+                    onClick={() => void handleToggleHistoryReveal(entry)}
+                  />
+                  <CardAction icon={Copy} label="Copy" onClick={() => void copyHistoryPassword(entry)} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <ReservedBlock
           icon={Paperclip}
           title="Attachments"
