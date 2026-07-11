@@ -14,6 +14,13 @@ pub fn run() {
             commands::create_vault,
             commands::unlock_vault,
             commands::lock_vault,
+            commands::list_items,
+            commands::get_item,
+            commands::reveal_password,
+            commands::create_item,
+            commands::update_item,
+            commands::delete_item,
+            commands::toggle_favorite,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
