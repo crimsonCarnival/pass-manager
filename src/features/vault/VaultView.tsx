@@ -76,7 +76,7 @@ export function VaultView() {
     try {
       await vaultService.toggleFavorite(id);
       await refreshItems();
-      if (selectedItemId === id) {
+      if (useAppStore.getState().selectedItemId === id) {
         const d = await vaultService.getItem(id);
         setDetail(d);
       }
