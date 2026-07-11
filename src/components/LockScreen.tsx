@@ -1,17 +1,30 @@
 import { useState } from "react";
 import { ShieldCheck, Lock, Eye, EyeOff } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
+import { isVaultError } from "../services/vault";
 
 export function LockScreen() {
   const unlock = useAppStore((s) => s.unlock);
   const [value, setValue] = useState("");
   const [show, setShow] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const ok = unlock(value);
-    if (!ok) setError(true);
+    setError(null);
+    setSubmitting(true);
+    try {
+      await unlock(value);
+    } catch (err) {
+      setError(
+        isVaultError(err) && err.kind === "WrongPassword"
+          ? "Incorrect master password."
+          : "Couldn't unlock the vault.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -30,7 +43,7 @@ export function LockScreen() {
           </p>
         </div>
 
-        <label className="mb-2 block text-xs font-medium text-muted">
+        <label htmlFor="master-password" className="mb-2 block text-xs font-medium text-muted">
           Master password
         </label>
         <div className="relative">
@@ -39,12 +52,13 @@ export function LockScreen() {
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
           />
           <input
+            id="master-password"
             type={show ? "text" : "password"}
             autoFocus
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setError(false);
+              setError(null);
             }}
             placeholder="••••••••••••"
             className="w-full rounded-lg border border-border bg-surface-2 py-2.5 pl-9 pr-10 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30"
@@ -52,28 +66,22 @@ export function LockScreen() {
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-text"
             aria-label={show ? "Hide password" : "Show password"}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted transition hover:bg-surface hover:text-text"
           >
             {show ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         </div>
 
-        {error && (
-          <p className="mt-2 text-xs text-danger">Enter a password to continue.</p>
-        )}
+        {error && <p className="mt-2 text-xs text-danger">{error}</p>}
 
         <button
           type="submit"
-          className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg transition hover:opacity-90 active:opacity-80"
+          disabled={submitting}
+          className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-fg transition hover:opacity-90 active:opacity-80 disabled:opacity-50"
         >
-          Unlock
+          {submitting ? "Unlocking…" : "Unlock"}
         </button>
-
-        <p className="mt-5 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] leading-relaxed text-warning">
-          Demo shell — authentication is stubbed. Any non-empty password unlocks.
-          Real Argon2id key derivation lands in the crypto slice.
-        </p>
       </form>
     </div>
   );

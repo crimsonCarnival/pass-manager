@@ -29,20 +29,51 @@ import {
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { useAppStore } from "../../store/useAppStore";
+import { vaultService } from "../../services/vault";
 import { formatDate } from "../../utils/time";
-import type { LoginItem } from "../../types";
+import type { ItemDetail } from "../../types";
 
-const COPY_HINT = "Copy is preview-only until the secure backend lands.";
+const COPY_HINT = "Copy is preview-only until secure clipboard handling lands.";
 
-export function VaultDetail({ item }: { item: LoginItem }) {
+interface VaultDetailProps {
+  item: ItemDetail;
+  onEdit: () => void;
+  onDelete: () => void;
+  onToggleFavorite: () => void;
+}
+
+export function VaultDetail({
+  item,
+  onEdit,
+  onDelete,
+  onToggleFavorite,
+}: VaultDetailProps) {
   const pushToast = useAppStore((s) => s.pushToast);
-  const [revealed, setRevealed] = useState(false);
+  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const copy = () => pushToast(COPY_HINT);
+
+  async function handleToggleReveal() {
+    if (revealedPassword !== null) {
+      setRevealedPassword(null);
+      return;
+    }
+    setRevealing(true);
+    try {
+      const pw = await vaultService.revealPassword(item.id);
+      setRevealedPassword(pw);
+    } catch {
+      pushToast("Couldn't reveal password.");
+    } finally {
+      setRevealing(false);
+    }
+  }
 
   return (
     <div key={item.id} className="animate-fade-rise mx-auto max-w-2xl px-8 py-6">
-      {/* Header */}
       <div className="flex items-start gap-4">
         <Avatar name={item.title} size="lg" />
         <div className="flex-1">
@@ -56,26 +87,34 @@ export function VaultDetail({ item }: { item: LoginItem }) {
         </div>
       </div>
 
-      {/* Quick actions */}
       <div className="mt-4 flex flex-wrap items-center gap-1">
-        <Button variant="ghost" size="sm" icon={<Pencil size={14} />} disabled>
+        <Button variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={onEdit}>
           Edit
         </Button>
         <Button variant="ghost" size="sm" icon={<CopyPlus size={14} />} disabled>
           Duplicate
         </Button>
-        <Button variant="ghost" size="sm" icon={<Star size={14} />} disabled>
-          Favorite
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Star size={14} />}
+          onClick={onToggleFavorite}
+        >
+          {item.favorite ? "Unfavorite" : "Favorite"}
         </Button>
         <Button variant="ghost" size="sm" icon={<FolderInput size={14} />} disabled>
           Move
         </Button>
-        <Button variant="danger" size="sm" icon={<Trash2 size={14} />} disabled>
+        <Button
+          variant="danger"
+          size="sm"
+          icon={<Trash2 size={14} />}
+          onClick={() => setConfirmingDelete(true)}
+        >
           Delete
         </Button>
       </div>
 
-      {/* Fields */}
       <div className="mt-5 space-y-2.5">
         {item.website && (
           <InformationCard
@@ -92,13 +131,15 @@ export function VaultDetail({ item }: { item: LoginItem }) {
           </InformationCard>
         )}
 
-        <InformationCard
-          icon={User}
-          label="Username"
-          actions={<CardAction icon={Copy} label="Copy username" onClick={copy} />}
-        >
-          {item.username}
-        </InformationCard>
+        {item.username && (
+          <InformationCard
+            icon={User}
+            label="Username"
+            actions={<CardAction icon={Copy} label="Copy username" onClick={copy} />}
+          >
+            {item.username}
+          </InformationCard>
+        )}
 
         {item.email && (
           <InformationCard
@@ -122,9 +163,10 @@ export function VaultDetail({ item }: { item: LoginItem }) {
           actions={
             <>
               <CardAction
-                icon={revealed ? EyeOff : Eye}
-                label={revealed ? "Hide password" : "Reveal password"}
-                onClick={() => setRevealed((r) => !r)}
+                icon={revealedPassword !== null ? EyeOff : Eye}
+                label={revealedPassword !== null ? "Hide password" : "Reveal password"}
+                onClick={handleToggleReveal}
+                disabled={revealing}
               />
               <CardAction icon={RefreshCw} label="Generate new password" disabled />
               <CardAction icon={History} label="Password history" disabled />
@@ -133,12 +175,21 @@ export function VaultDetail({ item }: { item: LoginItem }) {
           }
         >
           <span className="transition-all">
-            {revealed ? item.password : "•".repeat(Math.min(item.password.length, 20))}
+            {revealedPassword !== null ? revealedPassword : "•".repeat(16)}
           </span>
         </InformationCard>
+
+        {item.notes && (
+          <InformationCard
+            icon={Tag}
+            label="Notes"
+            actions={<CardAction icon={Copy} label="Copy notes" onClick={copy} />}
+          >
+            {item.notes}
+          </InformationCard>
+        )}
       </div>
 
-      {/* Reserved future components */}
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
         <ReservedBlock
           icon={QrCode}
@@ -162,7 +213,6 @@ export function VaultDetail({ item }: { item: LoginItem }) {
         />
       </div>
 
-      {/* Tags */}
       {item.tags.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <Tag size={14} className="text-muted" />
@@ -174,18 +224,30 @@ export function VaultDetail({ item }: { item: LoginItem }) {
         </div>
       )}
 
-      {/* Meta */}
       <div className="mt-6 flex items-center gap-2 border-t border-border pt-4 text-xs text-muted">
         <Clock size={13} />
         <span>Created {formatDate(item.createdAt)}</span>
         <span>·</span>
         <span>Modified {formatDate(item.modifiedAt)}</span>
       </div>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="Delete this entry?"
+          body={`"${item.title}" will be permanently deleted. This can't be undone.`}
+          confirmLabel="Delete"
+          danger
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            onDelete();
+          }}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
     </div>
   );
 }
 
-/** Dashed, muted card reserving space for a not-yet-built field type. */
 function ReservedBlock({
   icon: Icon,
   title,

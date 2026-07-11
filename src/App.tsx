@@ -1,15 +1,27 @@
+import { useEffect } from "react";
 import { useAppStore } from "./store/useAppStore";
+import { VaultSetup } from "./components/VaultSetup";
 import { LockScreen } from "./components/LockScreen";
 import { AppShell } from "./components/AppShell";
 
-/**
- * Top-level gate: the vault is either locked (master-password screen) or
- * unlocked (the full app shell). This mirrors the real security model where
- * nothing in the vault is reachable until the KDF-derived key exists.
- */
 function App() {
-  const locked = useAppStore((s) => s.locked);
-  return locked ? <LockScreen /> : <AppShell />;
+  const vaultStatus = useAppStore((s) => s.vaultStatus);
+  const checkVault = useAppStore((s) => s.checkVault);
+
+  useEffect(() => {
+    checkVault();
+  }, [checkVault]);
+
+  if (vaultStatus === "checking") {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-bg text-sm text-muted">
+        Loading vault…
+      </div>
+    );
+  }
+  if (vaultStatus === "no-vault") return <VaultSetup />;
+  if (vaultStatus === "locked") return <LockScreen />;
+  return <AppShell />;
 }
 
 export default App;
