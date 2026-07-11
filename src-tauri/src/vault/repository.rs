@@ -2,7 +2,7 @@ use rusqlite::{params, Connection};
 use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
-use crate::vault::model::{ItemDetail, ItemSummary, NewItemInput};
+use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput};
 
 use super::error::VaultError;
 
@@ -244,6 +244,95 @@ pub fn reveal_password(conn: &Connection, key: &[u8; 32], id: &str) -> Result<St
     String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))
 }
 
+pub fn update_item(
+    conn: &Connection,
+    key: &[u8; 32],
+    id: &str,
+    input: &ItemInput,
+) -> Result<ItemSummary, VaultError> {
+    let now = now_iso();
+    let (username_nonce, username_ct) = encrypt_optional(key, &input.username)?;
+    let (email_nonce, email_ct) = encrypt_optional(key, &input.email)?;
+    let (notes_nonce, notes_ct) = encrypt_optional(key, &input.notes)?;
+    let tags_json = serde_json::to_string(&input.tags).map_err(|e| VaultError::Crypto(e.to_string()))?;
+
+    let changed = match &input.password {
+        Some(password) => {
+            let (password_nonce, password_ct) = aead::encrypt(key, password.as_bytes())
+                .map_err(|e| VaultError::Crypto(e.to_string()))?;
+            conn.execute(
+                "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6,
+                 username_nonce=?7, username_ct=?8, email_nonce=?9, email_ct=?10,
+                 password_nonce=?11, password_ct=?12, notes_nonce=?13, notes_ct=?14
+                 WHERE id=?15",
+                params![
+                    input.title,
+                    input.website,
+                    input.category,
+                    tags_json,
+                    input.favorite as i64,
+                    now,
+                    username_nonce,
+                    username_ct,
+                    email_nonce,
+                    email_ct,
+                    password_nonce.to_vec(),
+                    password_ct,
+                    notes_nonce,
+                    notes_ct,
+                    id
+                ],
+            )?
+        }
+        None => conn.execute(
+            "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6,
+             username_nonce=?7, username_ct=?8, email_nonce=?9, email_ct=?10,
+             notes_nonce=?11, notes_ct=?12
+             WHERE id=?13",
+            params![
+                input.title,
+                input.website,
+                input.category,
+                tags_json,
+                input.favorite as i64,
+                now,
+                username_nonce,
+                username_ct,
+                email_nonce,
+                email_ct,
+                notes_nonce,
+                notes_ct,
+                id
+            ],
+        )?,
+    };
+
+    if changed == 0 {
+        return Err(VaultError::NotFound);
+    }
+    fetch_item_summary(conn, id)
+}
+
+pub fn delete_item(conn: &Connection, id: &str) -> Result<(), VaultError> {
+    let changed = conn.execute("DELETE FROM items WHERE id = ?1", params![id])?;
+    if changed == 0 {
+        return Err(VaultError::NotFound);
+    }
+    Ok(())
+}
+
+pub fn toggle_favorite(conn: &Connection, id: &str) -> Result<ItemSummary, VaultError> {
+    let now = now_iso();
+    let changed = conn.execute(
+        "UPDATE items SET favorite = NOT favorite, modified_at = ?1 WHERE id = ?2",
+        params![now, id],
+    )?;
+    if changed == 0 {
+        return Err(VaultError::NotFound);
+    }
+    fetch_item_summary(conn, id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +455,78 @@ mod item_tests {
             .unwrap();
         let needle = b"correct-horse-battery-staple";
         assert!(!ct.windows(needle.len()).any(|w| w == needle));
+    }
+
+    fn sample_update(password: Option<&str>) -> ItemInput {
+        ItemInput {
+            title: "GitHub Updated".into(),
+            website: Some("github.com".into()),
+            category: "Work".into(),
+            tags: vec!["dev".into()],
+            favorite: true,
+            username: Some("gburpy".into()),
+            email: None,
+            password: password.map(|p| p.to_string()),
+            notes: None,
+        }
+    }
+
+    #[test]
+    fn update_item_without_password_keeps_existing_password() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        update_item(&conn, &key, &summary.id, &sample_update(None)).unwrap();
+
+        let pw = reveal_password(&conn, &key, &summary.id).unwrap();
+        assert_eq!(pw, "correct-horse-battery-staple");
+
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert_eq!(detail.title, "GitHub Updated");
+        assert!(detail.favorite);
+    }
+
+    #[test]
+    fn update_item_with_password_changes_it() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        update_item(&conn, &key, &summary.id, &sample_update(Some("new-password"))).unwrap();
+
+        let pw = reveal_password(&conn, &key, &summary.id).unwrap();
+        assert_eq!(pw, "new-password");
+    }
+
+    #[test]
+    fn update_missing_item_returns_not_found() {
+        let (conn, key) = setup_with_key();
+        let result = update_item(&conn, &key, "does-not-exist", &sample_update(None));
+        assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn delete_item_removes_it() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        delete_item(&conn, &summary.id).unwrap();
+        assert!(list_item_summaries(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn delete_missing_item_returns_not_found() {
+        let (conn, _key) = setup_with_key();
+        let result = delete_item(&conn, "does-not-exist");
+        assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn toggle_favorite_flips_state() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        assert!(!summary.favorite);
+
+        let updated = toggle_favorite(&conn, &summary.id).unwrap();
+        assert!(updated.favorite);
+
+        let updated2 = toggle_favorite(&conn, &summary.id).unwrap();
+        assert!(!updated2.favorite);
     }
 }
