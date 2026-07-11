@@ -2139,6 +2139,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
+ "chrono",
  "rand",
  "rusqlite",
  "serde",
@@ -2147,6 +2148,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "thiserror 1.0.69",
+ "uuid",
  "zeroize",
 ]
 

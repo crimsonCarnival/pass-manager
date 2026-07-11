@@ -1,6 +1,8 @@
 use rusqlite::{params, Connection};
+use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
+use crate::vault::model::{ItemSummary, NewItemInput};
 
 use super::error::VaultError;
 
@@ -46,6 +48,123 @@ pub fn verify_password_and_derive_key(conn: &Connection, password: &str) -> Resu
     Ok(key)
 }
 
+fn now_iso() -> String {
+    chrono::Utc::now().to_rfc3339()
+}
+
+fn encrypt_optional(
+    key: &[u8; 32],
+    value: &Option<String>,
+) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>), VaultError> {
+    match value {
+        Some(v) if !v.is_empty() => {
+            let (nonce, ct) =
+                aead::encrypt(key, v.as_bytes()).map_err(|e| VaultError::Crypto(e.to_string()))?;
+            Ok((Some(nonce.to_vec()), Some(ct)))
+        }
+        _ => Ok((None, None)),
+    }
+}
+
+fn decrypt_optional(
+    key: &[u8; 32],
+    nonce: &Option<Vec<u8>>,
+    ct: &Option<Vec<u8>>,
+) -> Result<Option<String>, VaultError> {
+    match (nonce, ct) {
+        (Some(n), Some(c)) => {
+            let bytes = aead::decrypt(key, n, c).map_err(|e| VaultError::Crypto(e.to_string()))?;
+            let s = String::from_utf8(bytes).map_err(|e| VaultError::Crypto(e.to_string()))?;
+            Ok(Some(s))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn fetch_item_summary(conn: &Connection, id: &str) -> Result<ItemSummary, VaultError> {
+    conn.query_row(
+        "SELECT id, title, website, category, tags, favorite, created_at, modified_at FROM items WHERE id = ?1",
+        params![id],
+        |row| {
+            let tags_json: String = row.get(4)?;
+            Ok(ItemSummary {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                website: row.get(2)?,
+                category: row.get(3)?,
+                tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+                favorite: row.get::<_, i64>(5)? != 0,
+                created_at: row.get(6)?,
+                modified_at: row.get(7)?,
+            })
+        },
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => VaultError::NotFound,
+        other => VaultError::from(other),
+    })
+}
+
+pub fn insert_item(
+    conn: &Connection,
+    key: &[u8; 32],
+    input: &NewItemInput,
+) -> Result<ItemSummary, VaultError> {
+    let id = Uuid::new_v4().to_string();
+    let now = now_iso();
+
+    let (username_nonce, username_ct) = encrypt_optional(key, &input.username)?;
+    let (email_nonce, email_ct) = encrypt_optional(key, &input.email)?;
+    let (notes_nonce, notes_ct) = encrypt_optional(key, &input.notes)?;
+    let (password_nonce, password_ct) =
+        aead::encrypt(key, input.password.as_bytes()).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    let tags_json = serde_json::to_string(&input.tags).map_err(|e| VaultError::Crypto(e.to_string()))?;
+
+    conn.execute(
+        "INSERT INTO items (id, title, website, category, tags, favorite, created_at, modified_at,
+         username_nonce, username_ct, email_nonce, email_ct, password_nonce, password_ct, notes_nonce, notes_ct)
+         VALUES (?1,?2,?3,?4,?5,0,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+        params![
+            id,
+            input.title,
+            input.website,
+            input.category,
+            tags_json,
+            now,
+            username_nonce,
+            username_ct,
+            email_nonce,
+            email_ct,
+            password_nonce.to_vec(),
+            password_ct,
+            notes_nonce,
+            notes_ct
+        ],
+    )?;
+
+    fetch_item_summary(conn, &id)
+}
+
+pub fn list_item_summaries(conn: &Connection) -> Result<Vec<ItemSummary>, VaultError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, title, website, category, tags, favorite, created_at, modified_at FROM items ORDER BY title COLLATE NOCASE",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        let tags_json: String = row.get(4)?;
+        Ok(ItemSummary {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            website: row.get(2)?,
+            category: row.get(3)?,
+            tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+            favorite: row.get::<_, i64>(5)? != 0,
+            created_at: row.get(6)?,
+            modified_at: row.get(7)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(VaultError::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +205,51 @@ mod tests {
         let conn = setup();
         let result = verify_password_and_derive_key(&conn, "anything");
         assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+}
+
+#[cfg(test)]
+mod item_tests {
+    use super::*;
+    use crate::vault::schema::initialize_schema;
+
+    fn setup_with_key() -> (Connection, [u8; 32]) {
+        let conn = Connection::open_in_memory().unwrap();
+        initialize_schema(&conn).unwrap();
+        let key = create_vault_meta(&conn, "test-master-password").unwrap();
+        (conn, key)
+    }
+
+    fn sample_input() -> NewItemInput {
+        NewItemInput {
+            title: "GitHub".into(),
+            website: Some("github.com".into()),
+            category: "Work".into(),
+            tags: vec!["dev".into(), "2fa".into()],
+            username: Some("gburpy".into()),
+            email: Some("gburpy@gmail.com".into()),
+            password: "correct-horse-battery-staple".into(),
+            notes: Some("recovery codes in 1Password".into()),
+        }
+    }
+
+    #[test]
+    fn insert_then_list_returns_plaintext_fields_only() {
+        let (conn, key) = setup_with_key();
+        insert_item(&conn, &key, &sample_input()).unwrap();
+        let items = list_item_summaries(&conn).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "GitHub");
+        assert_eq!(items[0].website.as_deref(), Some("github.com"));
+        assert_eq!(items[0].tags, vec!["dev".to_string(), "2fa".to_string()]);
+    }
+
+    #[test]
+    fn insert_generates_a_unique_id_and_timestamps() {
+        let (conn, key) = setup_with_key();
+        let a = insert_item(&conn, &key, &sample_input()).unwrap();
+        let b = insert_item(&conn, &key, &sample_input()).unwrap();
+        assert_ne!(a.id, b.id);
+        assert!(!a.created_at.is_empty());
     }
 }
