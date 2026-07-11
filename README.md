@@ -43,7 +43,9 @@ pnpm tauri build
 
 ## What works today
 
-- Locked → unlocked flow (unlock is **stubbed** — any non-empty password).
+- Locked → unlocked flow with real Argon2id + XChaCha20-Poly1305 encryption.
+- Full Login item CRUD: create, edit, delete, favorite — all fields except
+  title/website/category/tags/timestamps are encrypted at rest.
 - Vault list + details over mock data, search (Ctrl/⌘+K).
 - Password generator layout (controls live, output is a fixed sample).
 - Password health dashboard (placeholder figures).
@@ -54,7 +56,7 @@ control is clearly labelled as a preview.
 
 ## Roadmap
 
-1. **Crypto + vault spine** — Argon2id, XChaCha20-Poly1305, SQLite, real unlock, Login CRUD.
+1. ~~Crypto + vault spine~~ — done: Argon2id, XChaCha20-Poly1305, SQLite, real unlock, Login CRUD.
 2. Password generator + strength/entropy.
 3. Item types + custom fields + search.
 4. Health dashboard + breach detection (HIBP k-anonymity).
