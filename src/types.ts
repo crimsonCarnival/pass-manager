@@ -1,6 +1,4 @@
-// Shared domain types for the UI shell.
-// NOTE: skeleton slice — only the Login item is modeled. Other secret types
-// (cards, notes, SSH keys, TOTP, etc.) arrive in later slices.
+// Shared domain types for the UI.
 
 export type Section = "vault" | "generator" | "health" | "settings";
 
@@ -13,24 +11,60 @@ export type VaultCategory =
   | "Shopping"
   | "Gaming";
 
-/**
- * A single login entry as the UI consumes it.
- *
- * IMPORTANT (skeleton): `password` here is mock plaintext for display only.
- * In the real app the frontend never receives plaintext — the Rust backend
- * decrypts on demand and returns it through a narrow Tauri command. This shape
- * exists purely to drive the read-only mock list.
- */
-export interface LoginItem {
+/** Plaintext-only fields — safe to list/search/sort without decrypting anything. */
+export interface ItemSummary {
   id: string;
   title: string;
-  username: string;
-  email?: string;
-  website?: string;
-  password: string; // mock-only, see note above
+  website: string | null;
+  category: string;
+  tags: string[];
+  favorite: boolean;
+  createdAt: string;
+  modifiedAt: string;
+}
+
+/** Adds the fields that require decryption. Password is deliberately excluded
+ * here — it's only decrypted on explicit reveal, via `vaultService.revealPassword`. */
+export interface ItemDetail extends ItemSummary {
+  username: string | null;
+  email: string | null;
+  notes: string | null;
+}
+
+export interface NewItemInput {
+  title: string;
+  website: string | null;
+  category: VaultCategory;
+  tags: string[];
+  username: string | null;
+  email: string | null;
+  password: string;
+  notes: string | null;
+}
+
+export interface ItemInput {
+  title: string;
+  website: string | null;
   category: VaultCategory;
   tags: string[];
   favorite: boolean;
-  createdAt: string; // ISO date
-  modifiedAt: string; // ISO date
+  username: string | null;
+  email: string | null;
+  /** null = keep the existing password unchanged. */
+  password: string | null;
+  notes: string | null;
+}
+
+export type VaultErrorKind =
+  | "Locked"
+  | "WrongPassword"
+  | "AlreadyExists"
+  | "NotFound"
+  | "Io"
+  | "Db"
+  | "Crypto";
+
+export interface VaultError {
+  kind: VaultErrorKind;
+  message?: string;
 }
