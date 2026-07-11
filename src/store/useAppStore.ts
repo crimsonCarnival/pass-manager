@@ -23,7 +23,7 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
-export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked";
+export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked" | "error";
 
 interface AppState {
   vaultStatus: VaultStatus;
@@ -59,8 +59,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   toasts: [],
 
   checkVault: async () => {
-    const exists = await vaultService.exists();
-    set({ vaultStatus: exists ? "locked" : "no-vault" });
+    try {
+      const exists = await vaultService.exists();
+      set({ vaultStatus: exists ? "locked" : "no-vault" });
+    } catch {
+      set({ vaultStatus: "error" });
+    }
   },
 
   createVault: async (masterPassword) => {

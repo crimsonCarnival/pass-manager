@@ -35,15 +35,32 @@ pub fn vault_meta_exists(conn: &Connection) -> Result<bool, VaultError> {
 }
 
 pub fn verify_password_and_derive_key(conn: &Connection, password: &str) -> Result<[u8; 32], VaultError> {
-    let (salt, canary_nonce, canary_ct): (Vec<u8>, Vec<u8>, Vec<u8>) = conn
+    let (salt, mem_kib, iterations, parallelism, canary_nonce, canary_ct): (
+        Vec<u8>,
+        u32,
+        u32,
+        u32,
+        Vec<u8>,
+        Vec<u8>,
+    ) = conn
         .query_row(
-            "SELECT kdf_salt, canary_nonce, canary_ciphertext FROM vault_meta WHERE id = 1",
+            "SELECT kdf_salt, argon2_mem_kib, argon2_iterations, argon2_parallelism, canary_nonce, canary_ciphertext FROM vault_meta WHERE id = 1",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            },
         )
         .map_err(|_| VaultError::NotFound)?;
 
-    let key = kdf::derive_key(password, &salt).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    let key = kdf::derive_key_with_params(password, &salt, mem_kib, iterations, parallelism)
+        .map_err(|e| VaultError::Crypto(e.to_string()))?;
     aead::decrypt(&key, &canary_nonce, &canary_ct).map_err(|_| VaultError::WrongPassword)?;
     Ok(key)
 }

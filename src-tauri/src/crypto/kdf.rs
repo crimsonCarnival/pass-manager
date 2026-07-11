@@ -21,7 +21,20 @@ pub fn generate_salt() -> [u8; SALT_LEN] {
 }
 
 pub fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; KEY_LEN], KdfError> {
-    let params = Params::new(ARGON2_MEM_KIB, ARGON2_ITERATIONS, ARGON2_PARALLELISM, Some(KEY_LEN))
+    derive_key_with_params(password, salt, ARGON2_MEM_KIB, ARGON2_ITERATIONS, ARGON2_PARALLELISM)
+}
+
+/// Derives a key using explicit Argon2id parameters, so a vault's stored
+/// per-vault params (not necessarily today's module constants) are what
+/// actually get used to unlock it.
+pub fn derive_key_with_params(
+    password: &str,
+    salt: &[u8],
+    mem_kib: u32,
+    iterations: u32,
+    parallelism: u32,
+) -> Result<[u8; KEY_LEN], KdfError> {
+    let params = Params::new(mem_kib, iterations, parallelism, Some(KEY_LEN))
         .map_err(|_| KdfError::DerivationFailed)?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut key = [0u8; KEY_LEN];

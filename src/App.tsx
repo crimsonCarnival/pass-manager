@@ -19,6 +19,14 @@ function App() {
       </div>
     );
   }
+  if (vaultStatus === "error") {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-bg px-6 text-center text-sm text-muted">
+        <p className="font-medium text-text">Couldn't read your vault.</p>
+        <p>The vault file may be corrupted or inaccessible. Check the file and restart the app.</p>
+      </div>
+    );
+  }
   if (vaultStatus === "no-vault") return <VaultSetup />;
   if (vaultStatus === "locked") return <LockScreen />;
   return <AppShell />;

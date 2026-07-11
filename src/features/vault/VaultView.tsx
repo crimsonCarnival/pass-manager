@@ -99,6 +99,7 @@ export function VaultView() {
         <div className="min-w-0 flex-1 overflow-y-auto">
           {detail ? (
             <VaultDetail
+              key={detail.id}
               item={detail}
               onEdit={() => setFormOpen("edit")}
               onDelete={() => handleDelete(detail.id)}
