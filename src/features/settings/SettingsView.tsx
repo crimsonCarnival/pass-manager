@@ -10,6 +10,7 @@ import {
   Sun,
   Moon,
   FolderOpen,
+  Lock,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -241,6 +242,9 @@ function GeneralPanel() {
   const pushToast = useAppStore((s) => s.pushToast);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
+  const lock = useAppStore((s) => s.lock);
+  const theme = useAppStore((s) => s.theme);
+  const toggleTheme = useAppStore((s) => s.toggleTheme);
 
   useEffect(() => {
     if (isMobilePlatform()) {
@@ -285,6 +289,33 @@ function GeneralPanel() {
                   disabled={loading}
                   hideLabel
                 />
+              }
+            />
+          </SettingGroup>
+        </div>
+      )}
+      {isMobilePlatform() && (
+        <div className="mt-6">
+          <SettingGroup title="Session">
+            <SettingRow
+              label="Lock vault"
+              control={
+                <Button variant="subtle" size="sm" icon={<Lock size={14} />} onClick={lock}>
+                  Lock
+                </Button>
+              }
+            />
+            <SettingRow
+              label="Theme"
+              control={
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  icon={theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+                  onClick={toggleTheme}
+                >
+                  {theme === "dark" ? "Light" : "Dark"}
+                </Button>
               }
             />
           </SettingGroup>
