@@ -28,3 +28,5 @@ dist-ssr
 
 # Internal planning docs (specs/plans) - process artifacts, not shipped
 docs/superpowers/
+# subagent-driven-development scratch (progress ledger, briefs, reports)
+.superpowers/
