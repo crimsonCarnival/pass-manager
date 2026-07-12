@@ -65,7 +65,8 @@ export type VaultErrorKind =
   | "Crypto"
   | "Generator"
   | "Clipboard"
-  | "Network";
+  | "Network"
+  | "LocationUnavailable";
 
 export interface VaultError {
   kind: VaultErrorKind;
@@ -115,4 +116,14 @@ export interface BreachStatusEntry {
   itemId: string;
   breached: boolean;
   checkedAt: string;
+}
+
+export interface VaultProbe {
+  exists: boolean;
+  usingFallback: boolean;
+}
+
+export interface VaultLocationInfo {
+  dir: string;
+  isDefault: boolean;
 }

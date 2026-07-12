@@ -9,8 +9,9 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 > generation with entropy/strength scoring, system clipboard with configurable
 > auto-clear, and password history on every change. The health dashboard is real
 > too: local weak/reused/old detection with a computed score, plus opt-in HIBP
-> Pwned Passwords breach checking. Most of Settings is still placeholders. See
-> [Roadmap](#roadmap).
+> Pwned Passwords breach checking. Auto-lock and a relocatable (portable-drive-
+> friendly) vault location are real. Most of the rest of Settings is still
+> placeholders. See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -56,17 +57,20 @@ pnpm tauri build
   strength scoring, save straight to a new vault item.
 - System clipboard copy (generator output and every vault detail field), with
   a configurable auto-clear delay (Settings → Security).
-- Password history: every password change is kept, viewable and copyable from
-  the item detail view.
+- Password history: every password change is kept, viewable/copyable from a
+  modal on the item detail view.
 - Password health dashboard: real weak/reused/old-password detection and a
   computed score, entirely local. Optional HIBP Pwned Passwords breach
   checking (off by default, k-anonymity — only a hash prefix ever leaves the
   device), cached with a manual recheck.
-- Sectioned settings; live light/dark theme, clipboard auto-clear, and the
-  breach-check opt-in.
+- Auto-lock on inactivity (configurable) and on window minimize.
+- Relocatable vault: move `vault.db` to any folder — e.g. a USB drive — from
+  Settings → Advanced. Handles the drive being unreachable at launch safely
+  (never silently spins up a second vault).
+- Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
+  opt-in, auto-lock, and vault location.
 
-Auto-lock, biometrics, and the other item types/features below are not yet
-built.
+Biometrics and the other item types/features below are not yet built.
 
 ## Roadmap
 
@@ -78,7 +82,8 @@ built.
    k-anonymity check.
 5. TOTP, attachments, QR.
 6. Import/export, backup/restore.
-7. Biometrics, multiple vaults, portable mode, polish.
+7. Biometrics, multiple vaults, ~~portable mode~~ (done: relocatable vault
+   location), polish.
 
 ## License
 

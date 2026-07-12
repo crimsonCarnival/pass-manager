@@ -13,6 +13,7 @@ pub enum VaultError {
     Generator(String),
     Clipboard(String),
     Network(String),
+    LocationUnavailable(String),
 }
 
 impl std::fmt::Display for VaultError {
@@ -28,6 +29,7 @@ impl std::fmt::Display for VaultError {
             VaultError::Generator(m) => write!(f, "generator error: {m}"),
             VaultError::Clipboard(m) => write!(f, "clipboard error: {m}"),
             VaultError::Network(m) => write!(f, "network error: {m}"),
+            VaultError::LocationUnavailable(m) => write!(f, "vault location unavailable: {m}"),
         }
     }
 }

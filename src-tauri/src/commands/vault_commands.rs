@@ -1,20 +1,15 @@
 use std::path::PathBuf;
 
 use rusqlite::Connection;
-use tauri::{Manager, State};
+use tauri::State;
 use zeroize::Zeroize;
 
+use crate::portable::{self, VaultProbe};
 use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
 use crate::vault::repository;
 use crate::vault::schema;
 use crate::vault::session::{SessionState, VaultSession};
 use crate::vault::VaultError;
-
-fn vault_db_path(app: &tauri::AppHandle) -> Result<PathBuf, VaultError> {
-    let dir = app.path().app_data_dir().map_err(|e| VaultError::Io(e.to_string()))?;
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir.join("vault.db"))
-}
 
 /// Opens the DB with foreign keys enabled — SQLite has them off by default per
 /// connection, and password_history's ON DELETE CASCADE relies on this.
@@ -25,13 +20,13 @@ fn open_connection(path: &PathBuf) -> Result<Connection, VaultError> {
 }
 
 #[tauri::command]
-pub fn vault_exists(app: tauri::AppHandle) -> Result<bool, VaultError> {
-    let path = vault_db_path(&app)?;
-    if !path.exists() {
-        return Ok(false);
-    }
-    let conn = open_connection(&path)?;
-    repository::vault_meta_exists(&conn)
+pub fn vault_exists(app: tauri::AppHandle) -> Result<VaultProbe, VaultError> {
+    let resolved = portable::resolve_existing_vault_dir(&app)?;
+    let exists = portable::vault_path(resolved.dir()).exists();
+    Ok(VaultProbe {
+        exists,
+        using_fallback: exists && resolved.used_fallback(),
+    })
 }
 
 #[tauri::command]
@@ -40,7 +35,9 @@ pub fn create_vault(
     state: State<SessionState>,
     master_password: String,
 ) -> Result<(), VaultError> {
-    let path = vault_db_path(&app)?;
+    let dir = portable::target_vault_dir(&app)?;
+    std::fs::create_dir_all(&dir)?;
+    let path = portable::vault_path(&dir);
     let conn = open_connection(&path)?;
     schema::initialize_schema(&conn)?;
     if repository::vault_meta_exists(&conn)? {
@@ -58,7 +55,8 @@ pub fn unlock_vault(
     state: State<SessionState>,
     master_password: String,
 ) -> Result<(), VaultError> {
-    let path = vault_db_path(&app)?;
+    let resolved = portable::resolve_existing_vault_dir(&app)?;
+    let path = portable::vault_path(resolved.dir());
     let conn = open_connection(&path)?;
     schema::initialize_schema(&conn)?;
     let key = repository::verify_password_and_derive_key(&conn, &master_password)?;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   SlidersHorizontal,
   ShieldCheck,
@@ -9,14 +9,18 @@ import {
   Info,
   Sun,
   Moon,
+  FolderOpen,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { SectionHeader } from "../../components/ui/SectionHeader";
 import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
 import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 import { useAppStore } from "../../store/useAppStore";
-import type { Theme } from "../../types";
+import { vaultService } from "../../services/vault";
+import type { Theme, VaultLocationInfo } from "../../types";
 
 type SettingsSection =
   | "general"
@@ -286,6 +290,31 @@ function ImportExportPanel() {
 }
 
 function AdvancedPanel() {
+  const pushToast = useAppStore((s) => s.pushToast);
+  const relocateVaultLocation = useAppStore((s) => s.relocateVaultLocation);
+  const [location, setLocation] = useState<VaultLocationInfo | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  useEffect(() => {
+    vaultService.getVaultLocation().then(setLocation).catch(() => setLocation(null));
+  }, []);
+
+  async function handleChangeLocation() {
+    const dir = await open({ directory: true, multiple: false, title: "Choose vault folder" });
+    if (!dir || Array.isArray(dir)) return;
+    setMoving(true);
+    try {
+      await relocateVaultLocation(dir);
+      const updated = await vaultService.getVaultLocation();
+      setLocation(updated);
+      pushToast("Vault moved.");
+    } catch {
+      pushToast("Couldn't move the vault there.");
+    } finally {
+      setMoving(false);
+    }
+  }
+
   return (
     <div className="max-w-xl">
       <SectionHeader title="Advanced" description="Encryption and storage internals." />
@@ -295,8 +324,26 @@ function AdvancedPanel() {
           <SettingRow label="Key derivation" control={readOnly("Argon2id")} />
         </SettingGroup>
         <SettingGroup title="Storage">
-          <SettingRow label="Vault location" control={readOnly("Local (default)")} />
-          <SettingRow label="Portable mode" control={<Toggle label="Portable mode" checked={false} disabled hideLabel />} />
+          <SettingRow
+            label="Vault location"
+            description={location?.isDefault ? "Default (app data)" : "Custom location"}
+            control={readOnly(location?.dir ?? "…")}
+          />
+          <SettingRow
+            label="Change location"
+            description="Moves vault.db to a new folder — e.g. a USB drive, for portable use."
+            control={
+              <Button
+                variant="subtle"
+                size="sm"
+                icon={<FolderOpen size={14} />}
+                onClick={() => void handleChangeLocation()}
+                disabled={moving}
+              >
+                {moving ? "Moving…" : "Choose folder"}
+              </Button>
+            }
+          />
         </SettingGroup>
       </div>
     </div>

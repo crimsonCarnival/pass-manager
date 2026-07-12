@@ -3,6 +3,7 @@ import { useAppStore } from "./store/useAppStore";
 import { VaultSetup } from "./components/VaultSetup";
 import { LockScreen } from "./components/LockScreen";
 import { AppShell } from "./components/AppShell";
+import { LocationUnavailableScreen } from "./components/LocationUnavailableScreen";
 
 function App() {
   const vaultStatus = useAppStore((s) => s.vaultStatus);
@@ -27,6 +28,7 @@ function App() {
       </div>
     );
   }
+  if (vaultStatus === "location-unavailable") return <LocationUnavailableScreen />;
   if (vaultStatus === "no-vault") return <VaultSetup />;
   if (vaultStatus === "locked") return <LockScreen />;
   return <AppShell />;

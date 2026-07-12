@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Section, Theme } from "../types";
-import { vaultService } from "../services/vault";
+import { vaultService, isVaultError } from "../services/vault";
 
 const THEME_KEY = "mypsswds.theme";
 const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
@@ -41,7 +41,13 @@ function readInitialAutoLockMinutes(): number | null {
   return Number.isFinite(n) && n > 0 ? n : 5;
 }
 
-export type VaultStatus = "checking" | "no-vault" | "locked" | "unlocked" | "error";
+export type VaultStatus =
+  | "checking"
+  | "no-vault"
+  | "locked"
+  | "unlocked"
+  | "location-unavailable"
+  | "error";
 
 interface AppState {
   vaultStatus: VaultStatus;
@@ -56,12 +62,17 @@ interface AppState {
   /** Minutes of inactivity before auto-lock; null = never. */
   autoLockMinutes: number | null;
   lockOnMinimize: boolean;
+  /** True once a vault is confirmed reachable but its custom location wasn't — using the default instead. */
+  vaultUsingFallbackLocation: boolean;
+  /** The unreachable custom path, set only when vaultStatus is "location-unavailable". */
+  unavailableLocationPath: string | null;
 
   // --- vault lifecycle ---
   checkVault: () => Promise<void>;
   createVault: (masterPassword: string) => Promise<void>;
   unlock: (masterPassword: string) => Promise<void>;
   lock: () => Promise<void>;
+  recheckVaultLocation: () => Promise<void>;
 
   // --- navigation ---
   setSection: (section: Section) => void;
@@ -82,6 +93,10 @@ interface AppState {
   setAutoLockMinutes: (minutes: number | null) => void;
   setLockOnMinimize: (enabled: boolean) => void;
 
+  // --- portable location ---
+  relocateVaultLocation: (newDir: string) => Promise<void>;
+  pointVaultLocation: (newDir: string) => Promise<void>;
+
   // --- toasts ---
   pushToast: (message: string) => void;
   dismissToast: (id: number) => void;
@@ -97,14 +112,27 @@ export const useAppStore = create<AppState>((set, get) => ({
   breachCheckEnabled: localStorage.getItem(BREACH_CHECK_KEY) === "true",
   autoLockMinutes: readInitialAutoLockMinutes(),
   lockOnMinimize: localStorage.getItem(LOCK_ON_MINIMIZE_KEY) === "true",
+  vaultUsingFallbackLocation: false,
+  unavailableLocationPath: null,
 
   checkVault: async () => {
     try {
-      const exists = await vaultService.exists();
-      set({ vaultStatus: exists ? "locked" : "no-vault" });
-    } catch {
+      const probe = await vaultService.exists();
+      set({
+        vaultStatus: probe.exists ? "locked" : "no-vault",
+        vaultUsingFallbackLocation: probe.usingFallback,
+      });
+    } catch (e) {
+      if (isVaultError(e) && e.kind === "LocationUnavailable") {
+        set({ vaultStatus: "location-unavailable", unavailableLocationPath: e.message ?? null });
+        return;
+      }
       set({ vaultStatus: "error" });
     }
+  },
+
+  recheckVaultLocation: async () => {
+    await get().checkVault();
   },
 
   createVault: async (masterPassword) => {
@@ -164,6 +192,25 @@ export const useAppStore = create<AppState>((set, get) => ({
   setLockOnMinimize: (enabled) => {
     localStorage.setItem(LOCK_ON_MINIMIZE_KEY, String(enabled));
     set({ lockOnMinimize: enabled });
+  },
+
+  relocateVaultLocation: async (newDir) => {
+    const probe = await vaultService.relocateVault(newDir);
+    set({
+      vaultStatus: probe.exists ? "locked" : "no-vault",
+      vaultUsingFallbackLocation: probe.usingFallback,
+      unavailableLocationPath: null,
+      selectedItemId: null,
+    });
+  },
+
+  pointVaultLocation: async (newDir) => {
+    const probe = await vaultService.pointVaultLocation(newDir);
+    set({
+      vaultStatus: probe.exists ? "locked" : "no-vault",
+      vaultUsingFallbackLocation: probe.usingFallback,
+      unavailableLocationPath: null,
+    });
   },
 
   pushToast: (message) => {

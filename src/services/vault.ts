@@ -10,6 +10,8 @@ import type {
   NewItemInput,
   PasswordHistoryEntry,
   VaultError,
+  VaultLocationInfo,
+  VaultProbe,
 } from "../types";
 
 /** Type guard for the structured errors Tauri commands reject with. */
@@ -18,7 +20,7 @@ export function isVaultError(e: unknown): e is VaultError {
 }
 
 export const vaultService = {
-  exists: () => invoke<boolean>("vault_exists"),
+  exists: () => invoke<VaultProbe>("vault_exists"),
   create: (masterPassword: string) =>
     invoke<void>("create_vault", { masterPassword }),
   unlock: (masterPassword: string) =>
@@ -50,4 +52,9 @@ export const vaultService = {
   computeHealth: () => invoke<HealthReport>("compute_health"),
   listBreachStatus: () => invoke<BreachStatusEntry[]>("list_breach_status"),
   recheckBreaches: () => invoke<BreachStatusEntry[]>("recheck_breaches"),
+
+  getVaultLocation: () => invoke<VaultLocationInfo>("get_vault_location"),
+  relocateVault: (newDir: string) => invoke<VaultProbe>("relocate_vault", { newDir }),
+  pointVaultLocation: (newDir: string) =>
+    invoke<VaultProbe>("point_vault_location", { newDir }),
 };

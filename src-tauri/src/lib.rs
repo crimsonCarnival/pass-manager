@@ -2,6 +2,7 @@ mod commands;
 mod crypto;
 mod generator;
 mod health;
+mod portable;
 mod vault;
 
 use vault::session::new_session_state;
@@ -10,6 +11,7 @@ use vault::session::new_session_state;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(new_session_state())
         .invoke_handler(tauri::generate_handler![
             commands::vault_exists,
@@ -31,6 +33,9 @@ pub fn run() {
             commands::compute_health,
             commands::list_breach_status,
             commands::recheck_breaches,
+            commands::get_vault_location,
+            commands::relocate_vault,
+            commands::point_vault_location,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
