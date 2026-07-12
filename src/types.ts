@@ -4,6 +4,10 @@ export type Section = "vault" | "generator" | "health" | "settings";
 
 export type Theme = "light" | "dark";
 
+export type AccentColor = "indigo" | "blue" | "green" | "purple" | "rose" | "amber";
+
+export type FontSize = "small" | "default" | "large";
+
 export type VaultCategory =
   | "Personal"
   | "Work"

@@ -12,8 +12,9 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 > Pwned Passwords breach checking. Auto-lock and a relocatable (portable-drive-
 > friendly) vault location are real. TOTP (rotating 2FA codes) is real too —
 > this app can be your authenticator for an entry, not just its password
-> manager. Backups and import/export are real. Appearance is the only
-> Settings section still placeholder. See [Roadmap](#roadmap).
+> manager. Backups and import/export are real. Every Settings section is now
+> real — Appearance included (accent color, font size, high contrast).
+> See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -82,9 +83,9 @@ pnpm tauri build
   CSV column names) or JSON (plaintext or this app's encrypted export
   format). Export to plaintext CSV (explicit confirmation) or an encrypted
   JSON blob keyed independently of the live vault.
-- Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
-  opt-in, auto-lock, vault location, favicon opt-in, launch-on-start,
-  backup/restore, and import/export.
+- Sectioned settings, all real: light/dark theme, 6 accent colors, font size,
+  high contrast, clipboard auto-clear, breach-check opt-in, auto-lock, vault
+  location, favicon opt-in, launch-on-start, backup/restore, import/export.
 
 Biometrics and the other item types/features below are not yet built.
 

@@ -40,6 +40,34 @@
   --color-overlay: rgb(0 0 0 / 0.55);
 }
 
+/*
+ * Accent color presets. Indigo is the default and needs no override — the
+ * base --color-primary above already is indigo. Each other preset supplies
+ * a light+dark pair, mirroring the base indigo's own light/dark tint shift.
+ */
+:root[data-theme="light"][data-accent="blue"] { --color-primary: #2563eb; --color-primary-fg: #ffffff; }
+:root[data-theme="dark"][data-accent="blue"] { --color-primary: #3b82f6; --color-primary-fg: #ffffff; }
+:root[data-theme="light"][data-accent="green"] { --color-primary: #15803d; --color-primary-fg: #ffffff; }
+:root[data-theme="dark"][data-accent="green"] { --color-primary: #22c55e; --color-primary-fg: #052e13; }
+:root[data-theme="light"][data-accent="purple"] { --color-primary: #7e22ce; --color-primary-fg: #ffffff; }
+:root[data-theme="dark"][data-accent="purple"] { --color-primary: #a855f7; --color-primary-fg: #ffffff; }
+:root[data-theme="light"][data-accent="rose"] { --color-primary: #be123c; --color-primary-fg: #ffffff; }
+:root[data-theme="dark"][data-accent="rose"] { --color-primary: #fb7185; --color-primary-fg: #450a13; }
+:root[data-theme="light"][data-accent="amber"] { --color-primary: #b45309; --color-primary-fg: #ffffff; }
+:root[data-theme="dark"][data-accent="amber"] { --color-primary: #f59e0b; --color-primary-fg: #451a03; }
+
+/* High contrast: stronger borders/muted text/full-strength body text. */
+:root[data-theme="light"][data-contrast="high"] {
+  --color-border: #9ca3af;
+  --color-muted: #374151;
+  --color-text: #000000;
+}
+:root[data-theme="dark"][data-contrast="high"] {
+  --color-border: #6b7280;
+  --color-muted: #d1d5db;
+  --color-text: #ffffff;
+}
+
 @theme inline {
   --color-bg: var(--color-bg);
   --color-surface: var(--color-surface);
@@ -61,6 +89,18 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* Font size: scales root font-size, so every Tailwind rem-based text-*
+   utility cascades proportionally — no per-component changes needed. */
+html {
+  font-size: 16px;
+}
+html[data-font-size="small"] {
+  font-size: 14px;
+}
+html[data-font-size="large"] {
+  font-size: 18px;
 }
 
 body {

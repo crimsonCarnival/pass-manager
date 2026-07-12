@@ -24,7 +24,7 @@ import { RestoreBackupModal } from "./RestoreBackupModal";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService, isVaultError } from "../../services/vault";
 import { formatDate } from "../../utils/time";
-import type { BackupEntry, Theme, VaultLocationInfo } from "../../types";
+import type { AccentColor, BackupEntry, FontSize, Theme, VaultLocationInfo } from "../../types";
 
 type SettingsSection =
   | "general"
@@ -90,9 +90,30 @@ const readOnly = (v: string) => (
   <span className="rounded-md bg-surface-2 px-2.5 py-1 text-xs text-muted">{v}</span>
 );
 
+const ACCENT_SWATCHES: { id: AccentColor; label: string; hex: string }[] = [
+  { id: "indigo", label: "Indigo", hex: "#4f46e5" },
+  { id: "blue", label: "Blue", hex: "#2563eb" },
+  { id: "green", label: "Green", hex: "#15803d" },
+  { id: "purple", label: "Purple", hex: "#7e22ce" },
+  { id: "rose", label: "Rose", hex: "#be123c" },
+  { id: "amber", label: "Amber", hex: "#b45309" },
+];
+
+const FONT_SIZES: { id: FontSize; label: string }[] = [
+  { id: "small", label: "Small" },
+  { id: "default", label: "Default" },
+  { id: "large", label: "Large" },
+];
+
 function AppearancePanel() {
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
+  const accentColor = useAppStore((s) => s.accentColor);
+  const setAccentColor = useAppStore((s) => s.setAccentColor);
+  const fontSize = useAppStore((s) => s.fontSize);
+  const setFontSize = useAppStore((s) => s.setFontSize);
+  const highContrast = useAppStore((s) => s.highContrast);
+  const setHighContrast = useAppStore((s) => s.setHighContrast);
   const themes: { id: Theme; label: string; icon: LucideIcon }[] = [
     { id: "light", label: "Light", icon: Sun },
     { id: "dark", label: "Dark", icon: Moon },
@@ -102,7 +123,7 @@ function AppearancePanel() {
     <div className="max-w-xl">
       <SectionHeader
         title="Appearance"
-        description="Theme is live and persists across restarts. Other options are placeholders."
+        description="Theme, accent color, font size, and contrast are all live and persist across restarts."
       />
       <div className="mt-6">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -130,10 +151,60 @@ function AppearancePanel() {
         </div>
       </div>
       <div className="mt-6">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+          Accent color
+        </h2>
+        <div className="flex gap-2">
+          {ACCENT_SWATCHES.map(({ id, label, hex }) => (
+            <button
+              key={id}
+              onClick={() => setAccentColor(id)}
+              aria-label={label}
+              title={label}
+              className={[
+                "flex h-9 w-9 items-center justify-center rounded-full border-2 transition",
+                accentColor === id ? "border-text" : "border-transparent",
+              ].join(" ")}
+            >
+              <span className="h-6 w-6 rounded-full" style={{ backgroundColor: hex }} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-6">
         <SettingGroup title="Interface">
-          <SettingRow label="Accent color" description="Personalize the primary color" control={readOnly("Indigo")} />
-          <SettingRow label="Font size" description="Scale UI text" control={readOnly("Default")} />
-          <SettingRow label="High contrast" description="Boost contrast for readability" control={<Toggle label="High contrast" checked={false} disabled hideLabel />} />
+          <SettingRow
+            label="Font size"
+            description="Scale UI text"
+            control={
+              <div className="flex gap-1 rounded-lg border border-border p-0.5">
+                {FONT_SIZES.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    onClick={() => setFontSize(id)}
+                    className={[
+                      "rounded-md px-2.5 py-1 text-xs transition",
+                      fontSize === id ? "bg-primary/10 font-medium text-primary" : "text-muted hover:text-text",
+                    ].join(" ")}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+          <SettingRow
+            label="High contrast"
+            description="Boost contrast for readability"
+            control={
+              <Toggle
+                label="High contrast"
+                checked={highContrast}
+                onChange={setHighContrast}
+                hideLabel
+              />
+            }
+          />
         </SettingGroup>
       </div>
     </div>

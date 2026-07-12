@@ -1,8 +1,11 @@
 import { create } from "zustand";
-import type { Section, Theme } from "../types";
+import type { AccentColor, FontSize, Section, Theme } from "../types";
 import { vaultService, isVaultError } from "../services/vault";
 
 const THEME_KEY = "mypsswds.theme";
+const ACCENT_KEY = "mypsswds.accentColor";
+const FONT_SIZE_KEY = "mypsswds.fontSize";
+const HIGH_CONTRAST_KEY = "mypsswds.highContrast";
 const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
 const BREACH_CHECK_KEY = "mypsswds.breachCheckEnabled";
 const SHOW_FAVICONS_KEY = "mypsswds.showFaviconsEnabled";
@@ -28,6 +31,41 @@ function readInitialTheme(): Theme {
 /** Apply the theme to the document root so the CSS variables switch. */
 export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
+}
+
+export function applyAccent(accent: AccentColor): void {
+  if (accent === "indigo") {
+    delete document.documentElement.dataset.accent;
+  } else {
+    document.documentElement.dataset.accent = accent;
+  }
+}
+
+export function applyFontSize(size: FontSize): void {
+  if (size === "default") {
+    delete document.documentElement.dataset.fontSize;
+  } else {
+    document.documentElement.dataset.fontSize = size;
+  }
+}
+
+export function applyHighContrast(enabled: boolean): void {
+  if (enabled) {
+    document.documentElement.dataset.contrast = "high";
+  } else {
+    delete document.documentElement.dataset.contrast;
+  }
+}
+
+function readInitialAccent(): AccentColor {
+  const saved = localStorage.getItem(ACCENT_KEY);
+  const valid: AccentColor[] = ["indigo", "blue", "green", "purple", "rose", "amber"];
+  return valid.includes(saved as AccentColor) ? (saved as AccentColor) : "indigo";
+}
+
+function readInitialFontSize(): FontSize {
+  const saved = localStorage.getItem(FONT_SIZE_KEY);
+  return saved === "small" || saved === "large" ? saved : "default";
 }
 
 function readInitialClipboardClear(): number | null {
@@ -71,6 +109,9 @@ interface AppState {
   activeSection: Section;
   selectedItemId: string | null;
   theme: Theme;
+  accentColor: AccentColor;
+  fontSize: FontSize;
+  highContrast: boolean;
   toasts: Toast[];
   /** Seconds before an app-initiated clipboard write auto-clears; null = never. */
   clipboardClearSeconds: number | null;
@@ -104,6 +145,9 @@ interface AppState {
   // --- theme ---
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  setAccentColor: (accent: AccentColor) => void;
+  setFontSize: (size: FontSize) => void;
+  setHighContrast: (enabled: boolean) => void;
 
   // --- clipboard ---
   setClipboardClearSeconds: (seconds: number | null) => void;
@@ -137,6 +181,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeSection: "vault",
   selectedItemId: null,
   theme: readInitialTheme(),
+  accentColor: readInitialAccent(),
+  fontSize: readInitialFontSize(),
+  highContrast: localStorage.getItem(HIGH_CONTRAST_KEY) === "true",
   toasts: [],
   clipboardClearSeconds: readInitialClipboardClear(),
   breachCheckEnabled: localStorage.getItem(BREACH_CHECK_KEY) === "true",
@@ -197,6 +244,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme);
     set({ theme });
+  },
+
+  setAccentColor: (accent) => {
+    localStorage.setItem(ACCENT_KEY, accent);
+    applyAccent(accent);
+    set({ accentColor: accent });
+  },
+
+  setFontSize: (size) => {
+    localStorage.setItem(FONT_SIZE_KEY, size);
+    applyFontSize(size);
+    set({ fontSize: size });
+  },
+
+  setHighContrast: (enabled) => {
+    localStorage.setItem(HIGH_CONTRAST_KEY, String(enabled));
+    applyHighContrast(enabled);
+    set({ highContrast: enabled });
   },
 
   setClipboardClearSeconds: (seconds) => {
