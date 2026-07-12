@@ -14,6 +14,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { isEnabled, enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
+import { platform } from "@tauri-apps/plugin-os";
 import { SectionHeader } from "../../components/ui/SectionHeader";
 import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
@@ -211,12 +212,18 @@ function AppearancePanel() {
   );
 }
 
+const IS_MOBILE = platform() === "android" || platform() === "ios";
+
 function GeneralPanel() {
   const pushToast = useAppStore((s) => s.pushToast);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (IS_MOBILE) {
+      setLoading(false);
+      return;
+    }
     isEnabled()
       .then(setAutostartEnabled)
       .catch(() => setAutostartEnabled(false))
@@ -242,22 +249,24 @@ function GeneralPanel() {
   return (
     <div className="max-w-xl">
       <SectionHeader title="General" description="App-wide preferences." />
-      <div className="mt-6">
-        <SettingGroup title="Startup">
-          <SettingRow
-            label="Launch on system start"
-            control={
-              <Toggle
-                label="Launch on system start"
-                checked={autostartEnabled}
-                onChange={handleToggle}
-                disabled={loading}
-                hideLabel
-              />
-            }
-          />
-        </SettingGroup>
-      </div>
+      {!IS_MOBILE && (
+        <div className="mt-6">
+          <SettingGroup title="Startup">
+            <SettingRow
+              label="Launch on system start"
+              control={
+                <Toggle
+                  label="Launch on system start"
+                  checked={autostartEnabled}
+                  onChange={handleToggle}
+                  disabled={loading}
+                  hideLabel
+                />
+              }
+            />
+          </SettingGroup>
+        </div>
+      )}
     </div>
   );
 }
