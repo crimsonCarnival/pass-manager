@@ -17,6 +17,7 @@ export function VaultView() {
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [formOpen, setFormOpen] = useState<"create" | "edit" | null>(null);
+  const [focusTotp, setFocusTotp] = useState(false);
 
   const refreshItems = useCallback(async () => {
     try {
@@ -101,7 +102,10 @@ export function VaultView() {
             <VaultDetail
               key={detail.id}
               item={detail}
-              onEdit={() => setFormOpen("edit")}
+              onEdit={(focusOnTotp) => {
+                setFocusTotp(Boolean(focusOnTotp));
+                setFormOpen("edit");
+              }}
               onDelete={() => handleDelete(detail.id)}
               onToggleFavorite={() => handleToggleFavorite(detail.id)}
             />
@@ -123,9 +127,11 @@ export function VaultView() {
         <ItemForm
           mode={formOpen}
           initial={formOpen === "edit" ? detail : null}
+          focusTotp={focusTotp}
           onClose={() => setFormOpen(null)}
           onSaved={async (summary) => {
             setFormOpen(null);
+            setFocusTotp(false);
             await refreshItems();
             selectItem(summary.id);
           }}

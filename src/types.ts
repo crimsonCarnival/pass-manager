@@ -29,6 +29,14 @@ export interface ItemDetail extends ItemSummary {
   username: string | null;
   email: string | null;
   notes: string | null;
+  hasTotp: boolean;
+}
+
+export interface TotpInput {
+  secret: string;
+  algorithm: "SHA1" | "SHA256" | "SHA512";
+  digits: number;
+  period: number;
 }
 
 export interface NewItemInput {
@@ -40,6 +48,7 @@ export interface NewItemInput {
   email: string | null;
   password: string;
   notes: string | null;
+  totp: TotpInput | null;
 }
 
 export interface ItemInput {
@@ -53,6 +62,15 @@ export interface ItemInput {
   /** null = keep the existing password unchanged. */
   password: string | null;
   notes: string | null;
+  /** Non-null replaces/sets the TOTP secret. null + removeTotp: false means unchanged. */
+  totp: TotpInput | null;
+  removeTotp: boolean;
+}
+
+export interface TotpCode {
+  code: string;
+  secondsRemaining: number;
+  period: number;
 }
 
 export type VaultErrorKind =

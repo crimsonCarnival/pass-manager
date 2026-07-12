@@ -27,7 +27,9 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             username_nonce BLOB, username_ct BLOB,
             email_nonce BLOB, email_ct BLOB,
             password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
-            notes_nonce BLOB, notes_ct BLOB
+            notes_nonce BLOB, notes_ct BLOB,
+            totp_secret_nonce BLOB, totp_secret_ct BLOB,
+            totp_algorithm TEXT, totp_digits INTEGER, totp_period INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_items_title ON items(title);
         CREATE TABLE IF NOT EXISTS password_history (
@@ -46,24 +48,43 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
         ",
     )?;
     migrate_password_changed_at(conn)?;
+    migrate_totp_columns(conn)?;
     Ok(())
+}
+
+fn items_columns(conn: &Connection) -> Result<Vec<String>, VaultError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(items)")?;
+    let names = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(names)
 }
 
 /// Vaults created before password history/health existed lack this column.
 /// The bundled SQLite version here doesn't support `ADD COLUMN IF NOT
 /// EXISTS`, so existence is checked via `PRAGMA table_info` instead.
 fn migrate_password_changed_at(conn: &Connection) -> Result<(), VaultError> {
-    let mut stmt = conn.prepare("PRAGMA table_info(items)")?;
-    let has_column = stmt
-        .query_map([], |row| row.get::<_, String>(1))?
-        .collect::<Result<Vec<_>, _>>()?
-        .iter()
-        .any(|name| name == "password_changed_at");
-
-    if !has_column {
+    let columns = items_columns(conn)?;
+    if !columns.iter().any(|name| name == "password_changed_at") {
         conn.execute_batch(
             "ALTER TABLE items ADD COLUMN password_changed_at TEXT NOT NULL DEFAULT '';
              UPDATE items SET password_changed_at = modified_at WHERE password_changed_at = '';",
+        )?;
+    }
+    Ok(())
+}
+
+/// Vaults created before TOTP existed lack these columns. All nullable — no
+/// backfill needed, absence just means "no TOTP configured for this item".
+fn migrate_totp_columns(conn: &Connection) -> Result<(), VaultError> {
+    let columns = items_columns(conn)?;
+    if !columns.iter().any(|name| name == "totp_secret_nonce") {
+        conn.execute_batch(
+            "ALTER TABLE items ADD COLUMN totp_secret_nonce BLOB;
+             ALTER TABLE items ADD COLUMN totp_secret_ct BLOB;
+             ALTER TABLE items ADD COLUMN totp_algorithm TEXT;
+             ALTER TABLE items ADD COLUMN totp_digits INTEGER;
+             ALTER TABLE items ADD COLUMN totp_period INTEGER;",
         )?;
     }
     Ok(())
@@ -128,5 +149,35 @@ mod tests {
             .query_row("SELECT password_changed_at FROM items WHERE id = 'x'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(changed_at, "2025-06-01T00:00:00Z");
+    }
+
+    #[test]
+    fn adds_totp_columns_to_pre_existing_items_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                website TEXT,
+                category TEXT NOT NULL,
+                tags TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                modified_at TEXT NOT NULL,
+                password_changed_at TEXT NOT NULL DEFAULT '',
+                username_nonce BLOB, username_ct BLOB,
+                email_nonce BLOB, email_ct BLOB,
+                password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
+                notes_nonce BLOB, notes_ct BLOB
+            );",
+        )
+        .unwrap();
+
+        initialize_schema(&conn).unwrap();
+
+        let columns = items_columns(&conn).unwrap();
+        for expected in ["totp_secret_nonce", "totp_secret_ct", "totp_algorithm", "totp_digits", "totp_period"] {
+            assert!(columns.iter().any(|c| c == expected), "missing column {expected}");
+        }
     }
 }

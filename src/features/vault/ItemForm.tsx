@@ -3,6 +3,7 @@ import { X, Eye, EyeOff } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
+import { parseTotpEntry } from "../../utils/totp";
 import type { ItemDetail, ItemSummary, VaultCategory } from "../../types";
 
 const CATEGORIES: VaultCategory[] = [
@@ -21,11 +22,13 @@ interface ItemFormProps {
   initial: ItemDetail | null;
   /** Pre-fills the password field, e.g. from the generator. Create mode only. */
   initialPassword?: string;
+  /** Autofocuses the TOTP field instead of Title — used by the "Add" affordance. */
+  focusTotp?: boolean;
   onClose: () => void;
   onSaved: (summary: ItemSummary) => void;
 }
 
-export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: ItemFormProps) {
+export function ItemForm({ mode, initial, initialPassword, focusTotp, onClose, onSaved }: ItemFormProps) {
   const pushToast = useAppStore((s) => s.pushToast);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [website, setWebsite] = useState(initial?.website ?? "");
@@ -38,10 +41,13 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
   const [showPassword, setShowPassword] = useState(false);
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
+  const [totpEntry, setTotpEntry] = useState("");
+  const [removeTotp, setRemoveTotp] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const passwordRequired = mode === "create";
+  const hadTotp = mode === "edit" && (initial?.hasTotp ?? false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +58,12 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
     }
     if (passwordRequired && !password) {
       setError("Password is required.");
+      return;
+    }
+
+    const totp = totpEntry.trim() ? parseTotpEntry(totpEntry) : null;
+    if (totpEntry.trim() && !totp) {
+      setError("Couldn't read that TOTP secret or URI.");
       return;
     }
 
@@ -73,6 +85,7 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
           email: email.trim() || null,
           password,
           notes: notes.trim() || null,
+          totp,
         });
         pushToast("Entry created.");
       } else {
@@ -86,6 +99,8 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
           email: email.trim() || null,
           password: password || null,
           notes: notes.trim() || null,
+          totp,
+          removeTotp,
         });
         pushToast("Entry updated.");
       }
@@ -129,7 +144,7 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className={inputClass}
-              autoFocus
+              autoFocus={!focusTotp}
             />
           </Field>
           <Field label="Website">
@@ -191,6 +206,38 @@ export function ItemForm({ mode, initial, initialPassword, onClose, onSaved }: I
                 {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
+          </Field>
+          <Field
+            label={
+              hadTotp
+                ? "TOTP secret (leave blank to keep current)"
+                : "TOTP secret (base32, or paste an otpauth:// URI)"
+            }
+          >
+            <input
+              value={totpEntry}
+              onChange={(e) => {
+                setTotpEntry(e.target.value);
+                if (e.target.value) setRemoveTotp(false);
+              }}
+              autoFocus={focusTotp}
+              disabled={removeTotp}
+              className={`${inputClass} font-mono disabled:opacity-50`}
+              placeholder={hadTotp ? "••••••••••••" : "JBSWY3DPEHPK3PXP"}
+            />
+            {hadTotp && (
+              <label className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={removeTotp}
+                  onChange={(e) => {
+                    setRemoveTotp(e.target.checked);
+                    if (e.target.checked) setTotpEntry("");
+                  }}
+                />
+                Remove TOTP from this entry
+              </label>
+            )}
           </Field>
           <Field label="Notes">
             <textarea

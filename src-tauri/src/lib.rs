@@ -3,6 +3,7 @@ mod crypto;
 mod generator;
 mod health;
 mod portable;
+mod totp;
 mod vault;
 
 use vault::session::new_session_state;
@@ -27,6 +28,8 @@ pub fn run() {
             commands::toggle_favorite,
             commands::list_password_history,
             commands::reveal_history_password,
+            commands::get_totp_code,
+            commands::reveal_totp_secret,
             commands::generate_password,
             commands::copy_secret,
             commands::clear_clipboard_if_unchanged,

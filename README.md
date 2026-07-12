@@ -10,8 +10,10 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 > auto-clear, and password history on every change. The health dashboard is real
 > too: local weak/reused/old detection with a computed score, plus opt-in HIBP
 > Pwned Passwords breach checking. Auto-lock and a relocatable (portable-drive-
-> friendly) vault location are real. Most of the rest of Settings is still
-> placeholders. See [Roadmap](#roadmap).
+> friendly) vault location are real. TOTP (rotating 2FA codes) is real too —
+> this app can be your authenticator for an entry, not just its password
+> manager. Most of the rest of Settings is still placeholders.
+> See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -59,6 +61,9 @@ pnpm tauri build
   a configurable auto-clear delay (Settings → Security).
 - Password history: every password change is kept, viewable/copyable from a
   modal on the item detail view.
+- TOTP: store a shared secret per item (manual base32 entry or paste an
+  `otpauth://` URI), real RFC 6238 codes (SHA1/256/512) generated locally,
+  live countdown, raw secret revealable as a backup.
 - Password health dashboard: real weak/reused/old-password detection and a
   computed score, entirely local. Optional HIBP Pwned Passwords breach
   checking (off by default, k-anonymity — only a hash prefix ever leaves the
@@ -80,7 +85,7 @@ Biometrics and the other item types/features below are not yet built.
 3. Item types + custom fields + search.
 4. ~~Health dashboard + breach detection~~ — done: local scoring, opt-in HIBP
    k-anonymity check.
-5. TOTP, attachments, QR.
+5. ~~TOTP~~ (done: RFC 6238, manual/URI entry), attachments, QR.
 6. Import/export, backup/restore.
 7. Biometrics, multiple vaults, ~~portable mode~~ (done: relocatable vault
    location), polish.

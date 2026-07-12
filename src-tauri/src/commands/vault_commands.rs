@@ -5,6 +5,7 @@ use tauri::State;
 use zeroize::Zeroize;
 
 use crate::portable::{self, VaultProbe};
+use crate::totp::TotpCode;
 use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
 use crate::vault::repository;
 use crate::vault::schema;
@@ -152,5 +153,19 @@ pub fn reveal_history_password(
 ) -> Result<String, VaultError> {
     with_session(&state, |session| {
         repository::reveal_history_password(&session.conn, &session.key, &history_id)
+    })
+}
+
+#[tauri::command]
+pub fn get_totp_code(state: State<SessionState>, id: String) -> Result<TotpCode, VaultError> {
+    with_session(&state, |session| {
+        repository::get_totp_code(&session.conn, &session.key, &id)
+    })
+}
+
+#[tauri::command]
+pub fn reveal_totp_secret(state: State<SessionState>, id: String) -> Result<String, VaultError> {
+    with_session(&state, |session| {
+        repository::reveal_totp_secret(&session.conn, &session.key, &id)
     })
 }

@@ -9,6 +9,7 @@ import type {
   ItemSummary,
   NewItemInput,
   PasswordHistoryEntry,
+  TotpCode,
   VaultError,
   VaultLocationInfo,
   VaultProbe,
@@ -42,6 +43,9 @@ export const vaultService = {
     invoke<PasswordHistoryEntry[]>("list_password_history", { itemId }),
   revealHistoryPassword: (historyId: string) =>
     invoke<string>("reveal_history_password", { historyId }),
+
+  getTotpCode: (id: string) => invoke<TotpCode>("get_totp_code", { id }),
+  revealTotpSecret: (id: string) => invoke<string>("reveal_totp_secret", { id }),
 
   generatePassword: (options: GeneratorOptions) =>
     invoke<GeneratedPassword>("generate_password", { options }),

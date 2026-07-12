@@ -3,8 +3,9 @@ use uuid::Uuid;
 
 use crate::crypto::{aead, kdf};
 use crate::health::HealthInput;
+use crate::totp::{self, Algorithm, TotpCode};
 use crate::vault::model::{
-    BreachStatusEntry, ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry,
+    BreachStatusEntry, ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry, TotpInput,
 };
 
 use super::error::VaultError;
@@ -101,6 +102,46 @@ fn decrypt_optional(
     }
 }
 
+type TotpColumns = (Option<Vec<u8>>, Option<Vec<u8>>, Option<String>, Option<i64>, Option<i64>);
+
+fn encrypt_totp(key: &[u8; 32], totp: &TotpInput) -> Result<TotpColumns, VaultError> {
+    let secret_bytes = totp::decode_secret(&totp.secret)?;
+    let algorithm = Algorithm::parse(&totp.algorithm)?;
+    let (nonce, ct) =
+        aead::encrypt(key, &secret_bytes).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    Ok((
+        Some(nonce.to_vec()),
+        Some(ct),
+        Some(algorithm.as_str().to_string()),
+        Some(totp.digits as i64),
+        Some(totp.period as i64),
+    ))
+}
+
+fn no_totp() -> TotpColumns {
+    (None, None, None, None, None)
+}
+
+fn fetch_totp_columns(conn: &Connection, id: &str) -> Result<TotpColumns, VaultError> {
+    conn.query_row(
+        "SELECT totp_secret_nonce, totp_secret_ct, totp_algorithm, totp_digits, totp_period FROM items WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        },
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => VaultError::NotFound,
+        other => VaultError::from(other),
+    })
+}
+
 fn fetch_item_summary(conn: &Connection, id: &str) -> Result<ItemSummary, VaultError> {
     conn.query_row(
         "SELECT id, title, website, category, tags, favorite, created_at, modified_at FROM items WHERE id = ?1",
@@ -139,11 +180,16 @@ pub fn insert_item(
     let (password_nonce, password_ct) =
         aead::encrypt(key, input.password.as_bytes()).map_err(|e| VaultError::Crypto(e.to_string()))?;
     let tags_json = serde_json::to_string(&input.tags).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    let (totp_secret_nonce, totp_secret_ct, totp_algorithm, totp_digits, totp_period) = match &input.totp {
+        Some(t) => encrypt_totp(key, t)?,
+        None => no_totp(),
+    };
 
     conn.execute(
         "INSERT INTO items (id, title, website, category, tags, favorite, created_at, modified_at, password_changed_at,
-         username_nonce, username_ct, email_nonce, email_ct, password_nonce, password_ct, notes_nonce, notes_ct)
-         VALUES (?1,?2,?3,?4,?5,0,?6,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+         username_nonce, username_ct, email_nonce, email_ct, password_nonce, password_ct, notes_nonce, notes_ct,
+         totp_secret_nonce, totp_secret_ct, totp_algorithm, totp_digits, totp_period)
+         VALUES (?1,?2,?3,?4,?5,0,?6,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
         params![
             id,
             input.title,
@@ -158,7 +204,12 @@ pub fn insert_item(
             password_nonce.to_vec(),
             password_ct,
             notes_nonce,
-            notes_ct
+            notes_ct,
+            totp_secret_nonce,
+            totp_secret_ct,
+            totp_algorithm,
+            totp_digits,
+            totp_period
         ],
     )?;
 
@@ -189,7 +240,8 @@ pub fn get_item_detail(conn: &Connection, key: &[u8; 32], id: &str) -> Result<It
     let row = conn
         .query_row(
             "SELECT id, title, website, category, tags, favorite, created_at, modified_at,
-                    username_nonce, username_ct, email_nonce, email_ct, notes_nonce, notes_ct
+                    username_nonce, username_ct, email_nonce, email_ct, notes_nonce, notes_ct,
+                    totp_secret_nonce
              FROM items WHERE id = ?1",
             params![id],
             |row| {
@@ -208,6 +260,7 @@ pub fn get_item_detail(conn: &Connection, key: &[u8; 32], id: &str) -> Result<It
                     row.get::<_, Option<Vec<u8>>>(11)?,
                     row.get::<_, Option<Vec<u8>>>(12)?,
                     row.get::<_, Option<Vec<u8>>>(13)?,
+                    row.get::<_, Option<Vec<u8>>>(14)?,
                 ))
             },
         )
@@ -231,6 +284,7 @@ pub fn get_item_detail(conn: &Connection, key: &[u8; 32], id: &str) -> Result<It
         email_ct,
         notes_nonce,
         notes_ct,
+        totp_secret_nonce,
     ) = row;
 
     Ok(ItemDetail {
@@ -245,6 +299,7 @@ pub fn get_item_detail(conn: &Connection, key: &[u8; 32], id: &str) -> Result<It
         username: decrypt_optional(key, &username_nonce, &username_ct)?,
         email: decrypt_optional(key, &email_nonce, &email_ct)?,
         notes: decrypt_optional(key, &notes_nonce, &notes_ct)?,
+        has_totp: totp_secret_nonce.is_some(),
     })
 }
 
@@ -327,6 +382,15 @@ pub fn update_item(
     let (email_nonce, email_ct) = encrypt_optional(key, &input.email)?;
     let (notes_nonce, notes_ct) = encrypt_optional(key, &input.notes)?;
     let tags_json = serde_json::to_string(&input.tags).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    let (totp_secret_nonce, totp_secret_ct, totp_algorithm, totp_digits, totp_period) =
+        if input.remove_totp {
+            no_totp()
+        } else {
+            match &input.totp {
+                Some(t) => encrypt_totp(key, t)?,
+                None => fetch_totp_columns(conn, id)?,
+            }
+        };
 
     let changed = match &input.password {
         Some(password) => {
@@ -356,8 +420,9 @@ pub fn update_item(
             conn.execute(
                 "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6, password_changed_at=?7,
                  username_nonce=?8, username_ct=?9, email_nonce=?10, email_ct=?11,
-                 password_nonce=?12, password_ct=?13, notes_nonce=?14, notes_ct=?15
-                 WHERE id=?16",
+                 password_nonce=?12, password_ct=?13, notes_nonce=?14, notes_ct=?15,
+                 totp_secret_nonce=?16, totp_secret_ct=?17, totp_algorithm=?18, totp_digits=?19, totp_period=?20
+                 WHERE id=?21",
                 params![
                     input.title,
                     input.website,
@@ -374,6 +439,11 @@ pub fn update_item(
                     password_ct,
                     notes_nonce,
                     notes_ct,
+                    totp_secret_nonce,
+                    totp_secret_ct,
+                    totp_algorithm,
+                    totp_digits,
+                    totp_period,
                     id
                 ],
             )?
@@ -381,8 +451,9 @@ pub fn update_item(
         None => conn.execute(
             "UPDATE items SET title=?1, website=?2, category=?3, tags=?4, favorite=?5, modified_at=?6,
              username_nonce=?7, username_ct=?8, email_nonce=?9, email_ct=?10,
-             notes_nonce=?11, notes_ct=?12
-             WHERE id=?13",
+             notes_nonce=?11, notes_ct=?12,
+             totp_secret_nonce=?13, totp_secret_ct=?14, totp_algorithm=?15, totp_digits=?16, totp_period=?17
+             WHERE id=?18",
             params![
                 input.title,
                 input.website,
@@ -396,6 +467,11 @@ pub fn update_item(
                 email_ct,
                 notes_nonce,
                 notes_ct,
+                totp_secret_nonce,
+                totp_secret_ct,
+                totp_algorithm,
+                totp_digits,
+                totp_period,
                 id
             ],
         )?,
@@ -405,6 +481,29 @@ pub fn update_item(
         return Err(VaultError::NotFound);
     }
     fetch_item_summary(conn, id)
+}
+
+pub fn get_totp_code(conn: &Connection, key: &[u8; 32], id: &str) -> Result<TotpCode, VaultError> {
+    let (nonce, ct, algorithm, digits, period) = fetch_totp_columns(conn, id)?;
+    let (nonce, ct, algorithm, digits, period) = match (nonce, ct, algorithm, digits, period) {
+        (Some(n), Some(c), Some(a), Some(d), Some(p)) => (n, c, a, d, p),
+        _ => return Err(VaultError::NotFound),
+    };
+
+    let secret = aead::decrypt(key, &nonce, &ct).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    let algo = Algorithm::parse(&algorithm)?;
+    Ok(totp::code_for_now(&secret, algo, digits as u32, period as u32))
+}
+
+pub fn reveal_totp_secret(conn: &Connection, key: &[u8; 32], id: &str) -> Result<String, VaultError> {
+    let (nonce, ct, ..) = fetch_totp_columns(conn, id)?;
+    let (nonce, ct) = match (nonce, ct) {
+        (Some(n), Some(c)) => (n, c),
+        _ => return Err(VaultError::NotFound),
+    };
+
+    let secret = aead::decrypt(key, &nonce, &ct).map_err(|e| VaultError::Crypto(e.to_string()))?;
+    Ok(data_encoding::BASE32.encode(&secret).trim_end_matches('=').to_string())
 }
 
 pub fn delete_item(conn: &Connection, id: &str) -> Result<(), VaultError> {
@@ -547,6 +646,16 @@ mod item_tests {
             email: Some("gburpy@gmail.com".into()),
             password: "correct-horse-battery-staple".into(),
             notes: Some("recovery codes in 1Password".into()),
+            totp: None,
+        }
+    }
+
+    fn sample_totp_input() -> TotpInput {
+        TotpInput {
+            secret: "JBSWY3DPEHPK3PXP".into(),
+            algorithm: "SHA1".into(),
+            digits: 6,
+            period: 30,
         }
     }
 
@@ -617,6 +726,8 @@ mod item_tests {
             email: None,
             password: password.map(|p| p.to_string()),
             notes: None,
+            totp: None,
+            remove_totp: false,
         }
     }
 
@@ -763,6 +874,93 @@ mod item_tests {
             )
             .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn item_without_totp_has_totp_false() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert!(!detail.has_totp);
+    }
+
+    #[test]
+    fn creating_item_with_totp_sets_has_totp_and_generates_codes() {
+        let (conn, key) = setup_with_key();
+        let mut input = sample_input();
+        input.totp = Some(sample_totp_input());
+        let summary = insert_item(&conn, &key, &input).unwrap();
+
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert!(detail.has_totp);
+
+        let code = get_totp_code(&conn, &key, &summary.id).unwrap();
+        assert_eq!(code.code.len(), 6);
+        assert_eq!(code.period, 30);
+    }
+
+    #[test]
+    fn reveal_totp_secret_returns_an_equivalent_base32_secret() {
+        let (conn, key) = setup_with_key();
+        let mut input = sample_input();
+        input.totp = Some(sample_totp_input());
+        let summary = insert_item(&conn, &key, &input).unwrap();
+
+        let revealed = reveal_totp_secret(&conn, &key, &summary.id).unwrap();
+        // Re-decoding should yield the same raw secret bytes, even if the
+        // displayed formatting (padding) differs from what was typed.
+        assert_eq!(
+            totp::decode_secret(&revealed).unwrap(),
+            totp::decode_secret(&sample_totp_input().secret).unwrap()
+        );
+    }
+
+    #[test]
+    fn get_totp_code_on_item_without_totp_returns_not_found() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let result = get_totp_code(&conn, &key, &summary.id);
+        assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn update_item_can_add_totp_to_an_item_that_lacked_one() {
+        let (conn, key) = setup_with_key();
+        let summary = insert_item(&conn, &key, &sample_input()).unwrap();
+        let mut update = sample_update(None);
+        update.totp = Some(sample_totp_input());
+        update_item(&conn, &key, &summary.id, &update).unwrap();
+
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert!(detail.has_totp);
+    }
+
+    #[test]
+    fn update_item_without_totp_change_keeps_existing_totp() {
+        let (conn, key) = setup_with_key();
+        let mut input = sample_input();
+        input.totp = Some(sample_totp_input());
+        let summary = insert_item(&conn, &key, &input).unwrap();
+
+        update_item(&conn, &key, &summary.id, &sample_update(None)).unwrap();
+
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert!(detail.has_totp);
+    }
+
+    #[test]
+    fn update_item_with_remove_totp_clears_it() {
+        let (conn, key) = setup_with_key();
+        let mut input = sample_input();
+        input.totp = Some(sample_totp_input());
+        let summary = insert_item(&conn, &key, &input).unwrap();
+
+        let mut update = sample_update(None);
+        update.remove_totp = true;
+        update_item(&conn, &key, &summary.id, &update).unwrap();
+
+        let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
+        assert!(!detail.has_totp);
     }
 
     #[test]

@@ -27,6 +27,16 @@ pub struct ItemDetail {
     pub username: Option<String>,
     pub email: Option<String>,
     pub notes: Option<String>,
+    pub has_totp: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TotpInput {
+    pub secret: String,
+    pub algorithm: String,
+    pub digits: u32,
+    pub period: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +50,7 @@ pub struct NewItemInput {
     pub email: Option<String>,
     pub password: String,
     pub notes: Option<String>,
+    pub totp: Option<TotpInput>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -56,6 +67,10 @@ pub struct ItemInput {
     /// re-encrypts the password column when this is `Some`.
     pub password: Option<String>,
     pub notes: Option<String>,
+    /// `Some` replaces/sets the TOTP secret. `None` + `remove_totp: false`
+    /// means "keep existing TOTP unchanged".
+    pub totp: Option<TotpInput>,
+    pub remove_totp: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

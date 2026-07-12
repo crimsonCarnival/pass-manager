@@ -31,6 +31,7 @@ import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { PasswordHistoryModal } from "./PasswordHistoryModal";
+import { TotpCard } from "./TotpCard";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
 import { formatDate } from "../../utils/time";
@@ -38,7 +39,7 @@ import type { ItemDetail, PasswordHistoryEntry } from "../../types";
 
 interface VaultDetailProps {
   item: ItemDetail;
-  onEdit: () => void;
+  onEdit: (focusTotp?: boolean) => void;
   onDelete: () => void;
   onToggleFavorite: () => void;
 }
@@ -139,7 +140,7 @@ export function VaultDetail({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-1">
-        <Button variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={onEdit}>
+        <Button variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={() => onEdit()}>
           Edit
         </Button>
         <Button variant="ghost" size="sm" icon={<CopyPlus size={14} />} disabled>
@@ -241,11 +242,23 @@ export function VaultDetail({
       </div>
 
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-        <ReservedBlock
-          icon={QrCode}
-          title="One-time code (TOTP)"
-          body="Add an authenticator secret to show rotating 2FA codes here."
-        />
+        {item.hasTotp ? (
+          <TotpCard itemId={item.id} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => onEdit(true)}
+            className="rounded-xl border border-dashed border-border bg-surface/40 p-3.5 text-left transition hover:border-border/80"
+          >
+            <div className="flex items-center gap-2 text-sm font-medium text-muted">
+              <QrCode size={15} />
+              One-time code (TOTP)
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Add an authenticator secret to show rotating 2FA codes here.
+            </p>
+          </button>
+        )}
         {history.length === 0 ? (
           <ReservedBlock
             icon={History}
