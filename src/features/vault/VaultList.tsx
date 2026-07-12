@@ -5,6 +5,7 @@ import { Favicon } from "../../components/ui/Favicon";
 import { Badge } from "../../components/ui/Badge";
 import { formatRelative } from "../../utils/time";
 import type { ItemSummary, ItemType } from "../../types";
+import { isMobilePlatform } from "../../utils/platform";
 
 const TYPE_ICONS: Partial<Record<ItemType, LucideIcon>> = {
   secure_note: StickyNote,
@@ -27,7 +28,12 @@ export function VaultList({
   onSelect,
 }: VaultListProps) {
   return (
-    <div className="flex w-80 shrink-0 flex-col border-r border-border">
+    <div
+      className={[
+        "flex shrink-0 flex-col border-r border-border",
+        isMobilePlatform() ? "w-full" : "w-80",
+      ].join(" ")}
+    >
       <div className="border-b border-border p-3">
         <SearchBar
           value={query}

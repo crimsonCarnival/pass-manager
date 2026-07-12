@@ -7,6 +7,7 @@ import { VaultToolbar } from "./VaultToolbar";
 import { VaultList } from "./VaultList";
 import { VaultDetail } from "./VaultDetail";
 import { ItemForm } from "./ItemForm";
+import { isMobilePlatform } from "../../utils/platform";
 
 export function VaultView() {
   const selectedItemId = useAppStore((s) => s.selectedItemId);
@@ -88,37 +89,42 @@ export function VaultView() {
     <div className="flex h-full flex-col">
       <VaultToolbar onNewEntry={() => setFormOpen("create")} />
       <div className="flex min-h-0 flex-1">
-        <VaultList
-          items={items}
-          query={query}
-          onQueryChange={setQuery}
-          selectedId={selectedItemId}
-          onSelect={selectItem}
-        />
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          {detail ? (
-            <VaultDetail
-              key={detail.id}
-              item={detail}
-              onEdit={(focusOnTotp) => {
-                setFocusTotp(Boolean(focusOnTotp));
-                setFormOpen("edit");
-              }}
-              onDelete={() => handleDelete(detail.id)}
-              onToggleFavorite={() => handleToggleFavorite(detail.id)}
-            />
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">
-                <KeyRound size={24} />
+        {(!isMobilePlatform() || !detail) && (
+          <VaultList
+            items={items}
+            query={query}
+            onQueryChange={setQuery}
+            selectedId={selectedItemId}
+            onSelect={selectItem}
+          />
+        )}
+        {(!isMobilePlatform() || detail) && (
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            {detail ? (
+              <VaultDetail
+                key={detail.id}
+                item={detail}
+                onEdit={(focusOnTotp) => {
+                  setFocusTotp(Boolean(focusOnTotp));
+                  setFormOpen("edit");
+                }}
+                onDelete={() => handleDelete(detail.id)}
+                onToggleFavorite={() => handleToggleFavorite(detail.id)}
+                onBack={isMobilePlatform() ? () => selectItem(null) : undefined}
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">
+                  <KeyRound size={24} />
+                </div>
+                <p className="text-sm font-medium">No entry selected</p>
+                <p className="mt-1 text-sm text-muted">
+                  Choose an entry from the list to see its details.
+                </p>
               </div>
-              <p className="text-sm font-medium">No entry selected</p>
-              <p className="mt-1 text-sm text-muted">
-                Choose an entry from the list to see its details.
-              </p>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {formOpen && (

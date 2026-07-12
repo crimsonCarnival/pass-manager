@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowLeft,
   Globe,
   User,
   Mail,
@@ -53,6 +54,7 @@ interface VaultDetailProps {
   onEdit: (focusTotp?: boolean) => void;
   onDelete: () => void;
   onToggleFavorite: () => void;
+  onBack?: () => void;
 }
 
 export function VaultDetail({
@@ -60,6 +62,7 @@ export function VaultDetail({
   onEdit,
   onDelete,
   onToggleFavorite,
+  onBack,
 }: VaultDetailProps) {
   const pushToast = useAppStore((s) => s.pushToast);
   const copyToClipboard = useAppStore((s) => s.copyToClipboard);
@@ -157,6 +160,16 @@ export function VaultDetail({
 
   return (
     <div key={item.id} className="animate-fade-rise mx-auto max-w-2xl px-8 py-6">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-3 flex items-center gap-1.5 text-sm text-muted transition hover:text-text"
+        >
+          <ArrowLeft size={15} />
+          Back
+        </button>
+      )}
       <div className="flex items-start gap-4">
         <Favicon name={item.title} website={item.website} size="lg" />
         <div className="flex-1">
