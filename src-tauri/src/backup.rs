@@ -73,9 +73,25 @@ pub fn create_backup_in(
     Ok(BackupEntry { filename, created_at: now.to_rfc3339() })
 }
 
+/// `filename` arrives as a plain Tauri command argument — frontend-
+/// controlled, not just a value we handed back from `list_backups_in`. It
+/// must match this module's own naming scheme exactly (single path
+/// component, `vault-<timestamp>.db`) before it's ever joined onto `dir`,
+/// otherwise a crafted `../../` value could read an arbitrary local file
+/// into the vault slot.
+fn is_safe_backup_filename(filename: &str) -> bool {
+    use std::path::Component;
+    let path = Path::new(filename);
+    matches!(path.components().collect::<Vec<_>>().as_slice(), [Component::Normal(_)])
+        && parse_created_at(filename).is_some()
+}
+
 /// Copies `dir/filename` over `vault_path`. Caller is responsible for
 /// taking a safety-net backup of the pre-restore state first.
 pub fn restore_backup_in(vault_path: &Path, dir: &Path, filename: &str) -> Result<(), VaultError> {
+    if !is_safe_backup_filename(filename) {
+        return Err(VaultError::NotFound);
+    }
     let src = dir.join(filename);
     if !src.exists() {
         return Err(VaultError::NotFound);
@@ -163,7 +179,7 @@ mod tests {
 
         for _ in 0..3 {
             create_backup_in(&vault_path, &backups, None).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(1100));
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
         assert_eq!(list_backups_in(&backups).unwrap().len(), 3);
@@ -190,5 +206,41 @@ mod tests {
 
         let result = restore_backup_in(&vault_path, &backups, "vault-does-not-exist.db");
         assert!(matches!(result, Err(VaultError::NotFound)));
+    }
+
+    #[test]
+    fn restore_rejects_path_traversal_filenames() {
+        let dir = TempDir::new();
+        let vault_path = touch_vault(&dir.0, b"original");
+        let backups = backups_dir(&dir.0);
+        fs::create_dir_all(&backups).unwrap();
+
+        // A file that exists outside the backups dir — must never be reachable.
+        let secret = dir.0.join("secret.txt");
+        fs::write(&secret, b"not-a-backup").unwrap();
+
+        for traversal in [
+            "../secret.txt",
+            "..\\secret.txt",
+            "../../secret.txt",
+            "subdir/vault-2026-01-01T00-00-00.000.db",
+        ] {
+            let result = restore_backup_in(&vault_path, &backups, traversal);
+            assert!(matches!(result, Err(VaultError::NotFound)), "expected rejection for {traversal}");
+        }
+        assert_eq!(fs::read(&vault_path).unwrap(), b"original");
+    }
+
+    #[test]
+    fn restore_rejects_filenames_that_dont_match_the_naming_scheme() {
+        let dir = TempDir::new();
+        let vault_path = touch_vault(&dir.0, b"original");
+        let backups = backups_dir(&dir.0);
+        fs::create_dir_all(&backups).unwrap();
+        fs::write(backups.join("not-a-backup.db"), b"forged").unwrap();
+
+        let result = restore_backup_in(&vault_path, &backups, "not-a-backup.db");
+        assert!(matches!(result, Err(VaultError::NotFound)));
+        assert_eq!(fs::read(&vault_path).unwrap(), b"original");
     }
 }
