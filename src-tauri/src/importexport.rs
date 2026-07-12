@@ -25,6 +25,38 @@ pub struct ExportItem {
     pub totp_algorithm: Option<String>,
     pub totp_digits: Option<u32>,
     pub totp_period: Option<u32>,
+    /// Absent in exports written before item types existed — defaults to "login"
+    /// so those files still import correctly.
+    #[serde(default = "default_item_type")]
+    pub item_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_card: Option<ExportCreditCard>,
+    #[serde(default)]
+    pub custom_fields: Vec<ExportCustomField>,
+}
+
+fn default_item_type() -> String {
+    "login".to_string()
+}
+
+pub const KNOWN_ITEM_TYPES: &[&str] = &["login", "secure_note", "credit_card"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportCreditCard {
+    pub cardholder: Option<String>,
+    pub card_number: Option<String>,
+    pub expiry: Option<String>,
+    pub cvv: Option<String>,
+    pub pin: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportCustomField {
+    pub label: String,
+    pub value: String,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -116,12 +148,19 @@ pub fn items_from_json(contents: &str) -> Result<Vec<ExportItem>, VaultError> {
 const CSV_HEADERS: &[&str] = &[
     "title", "website", "category", "tags", "username", "email", "password", "notes",
     "totpSecret", "totpAlgorithm", "totpDigits", "totpPeriod",
+    "itemType", "cardholder", "cardNumber", "expiry", "cvv", "pin", "customFields",
 ];
 
 pub fn items_to_csv(items: &[ExportItem]) -> Result<String, VaultError> {
     let mut writer = csv::WriterBuilder::new().from_writer(vec![]);
     writer.write_record(CSV_HEADERS).map_err(|e| VaultError::Io(e.to_string()))?;
     for item in items {
+        let cc = item.credit_card.clone().unwrap_or_default();
+        let custom_fields_json = if item.custom_fields.is_empty() {
+            String::new()
+        } else {
+            serde_json::to_string(&item.custom_fields).map_err(|e| VaultError::Io(e.to_string()))?
+        };
         writer
             .write_record([
                 item.title.as_str(),
@@ -136,6 +175,13 @@ pub fn items_to_csv(items: &[ExportItem]) -> Result<String, VaultError> {
                 item.totp_algorithm.as_deref().unwrap_or(""),
                 &item.totp_digits.map(|d| d.to_string()).unwrap_or_default(),
                 &item.totp_period.map(|p| p.to_string()).unwrap_or_default(),
+                item.item_type.as_str(),
+                cc.cardholder.as_deref().unwrap_or(""),
+                cc.card_number.as_deref().unwrap_or(""),
+                cc.expiry.as_deref().unwrap_or(""),
+                cc.cvv.as_deref().unwrap_or(""),
+                cc.pin.as_deref().unwrap_or(""),
+                &custom_fields_json,
             ])
             .map_err(|e| VaultError::Io(e.to_string()))?;
     }
@@ -160,12 +206,21 @@ fn canonical_field(header: &str) -> Option<&'static str> {
         "totpalgorithm" => Some("totpAlgorithm"),
         "totpdigits" => Some("totpDigits"),
         "totpperiod" => Some("totpPeriod"),
+        "itemtype" | "type" => Some("itemType"),
+        "cardholder" => Some("cardholder"),
+        "cardnumber" | "card_number" => Some("cardNumber"),
+        "expiry" | "expirydate" => Some("expiry"),
+        "cvv" | "securitycode" => Some("cvv"),
+        "pin" => Some("pin"),
+        "customfields" => Some("customFields"),
         _ => None,
     }
 }
 
 /// Rows missing a password are dropped and counted as skipped rather than
-/// erroring the whole import — one bad row shouldn't block the rest.
+/// erroring the whole import — one bad row shouldn't block the rest. Only
+/// applies to Login rows: Secure Note / Credit Card rows legitimately have
+/// no password (the backend stores an encrypted empty string for those).
 pub fn items_from_csv(contents: &str) -> (Vec<ExportItem>, u32) {
     let mut reader = csv::ReaderBuilder::new().has_headers(true).from_reader(contents.as_bytes());
 
@@ -190,10 +245,32 @@ pub fn items_from_csv(contents: &str) -> (Vec<ExportItem>, u32) {
             skipped += 1;
             continue;
         };
-        let Some(password) = get(&record, "password") else {
+
+        let item_type = get(&record, "itemType")
+            .filter(|t| KNOWN_ITEM_TYPES.contains(&t.as_str()))
+            .unwrap_or_else(|| "login".to_string());
+
+        let password = get(&record, "password");
+        if item_type == "login" && password.is_none() {
             skipped += 1;
             continue;
+        }
+
+        let credit_card = if item_type == "credit_card" {
+            Some(ExportCreditCard {
+                cardholder: get(&record, "cardholder"),
+                card_number: get(&record, "cardNumber"),
+                expiry: get(&record, "expiry"),
+                cvv: get(&record, "cvv"),
+                pin: get(&record, "pin"),
+            })
+        } else {
+            None
         };
+        let custom_fields = get(&record, "customFields")
+            .and_then(|s| serde_json::from_str::<Vec<ExportCustomField>>(&s).ok())
+            .unwrap_or_default();
+
         items.push(ExportItem {
             title: get(&record, "title").unwrap_or_else(|| "Untitled".to_string()),
             website: get(&record, "website"),
@@ -201,12 +278,15 @@ pub fn items_from_csv(contents: &str) -> (Vec<ExportItem>, u32) {
             tags: get(&record, "tags").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
             username: get(&record, "username"),
             email: get(&record, "email"),
-            password,
+            password: password.unwrap_or_default(),
             notes: get(&record, "notes"),
             totp_secret: get(&record, "totpSecret"),
             totp_algorithm: get(&record, "totpAlgorithm"),
             totp_digits: get(&record, "totpDigits").and_then(|s| s.parse().ok()),
             totp_period: get(&record, "totpPeriod").and_then(|s| s.parse().ok()),
+            item_type,
+            credit_card,
+            custom_fields,
         });
     }
 
@@ -231,6 +311,9 @@ mod tests {
             totp_algorithm: Some("SHA1".into()),
             totp_digits: Some(6),
             totp_period: Some(30),
+            item_type: "login".into(),
+            credit_card: None,
+            custom_fields: Vec::new(),
         }
     }
 
@@ -302,5 +385,76 @@ mod tests {
         let csv_text = "title,password\nEntry,hunter2\n";
         let (parsed, _) = items_from_csv(csv_text);
         assert_eq!(parsed[0].category, "Personal");
+    }
+
+    #[test]
+    fn json_missing_item_type_defaults_to_login_for_backward_compat() {
+        let old_export = r#"[{"title":"Old","website":null,"category":"Personal","tags":[],
+            "username":null,"email":null,"password":"hunter2","notes":null,
+            "totpSecret":null,"totpAlgorithm":null,"totpDigits":null,"totpPeriod":null}]"#;
+        let parsed = items_from_json(old_export).unwrap();
+        assert_eq!(parsed[0].item_type, "login");
+        assert!(parsed[0].credit_card.is_none());
+        assert!(parsed[0].custom_fields.is_empty());
+    }
+
+    #[test]
+    fn csv_round_trips_credit_card_and_custom_fields() {
+        let item = ExportItem {
+            title: "Visa".into(),
+            website: None,
+            category: "Finance".into(),
+            tags: vec![],
+            username: None,
+            email: None,
+            password: String::new(),
+            notes: None,
+            totp_secret: None,
+            totp_algorithm: None,
+            totp_digits: None,
+            totp_period: None,
+            item_type: "credit_card".into(),
+            credit_card: Some(ExportCreditCard {
+                cardholder: Some("Jane Doe".into()),
+                card_number: Some("4111111111111111".into()),
+                expiry: Some("12/28".into()),
+                cvv: Some("123".into()),
+                pin: Some("4321".into()),
+            }),
+            custom_fields: vec![ExportCustomField {
+                label: "Security question".into(),
+                value: "Mother's maiden name".into(),
+                hidden: true,
+            }],
+        };
+        let csv_text = items_to_csv(&[item]).unwrap();
+        let (parsed, skipped) = items_from_csv(&csv_text);
+
+        assert_eq!(skipped, 0);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].item_type, "credit_card");
+        let cc = parsed[0].credit_card.as_ref().unwrap();
+        assert_eq!(cc.cardholder.as_deref(), Some("Jane Doe"));
+        assert_eq!(cc.card_number.as_deref(), Some("4111111111111111"));
+        assert_eq!(parsed[0].custom_fields.len(), 1);
+        assert_eq!(parsed[0].custom_fields[0].label, "Security question");
+        assert!(parsed[0].custom_fields[0].hidden);
+    }
+
+    #[test]
+    fn csv_secure_note_row_without_password_is_not_skipped() {
+        let csv_text = "title,itemType,password\nMy note,secure_note,\n";
+        let (parsed, skipped) = items_from_csv(csv_text);
+        assert_eq!(skipped, 0);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].item_type, "secure_note");
+        assert_eq!(parsed[0].password, "");
+    }
+
+    #[test]
+    fn csv_unknown_item_type_falls_back_to_login() {
+        let csv_text = "title,itemType,password\nEntry,bogus_type,hunter2\n";
+        let (parsed, _) = items_from_csv(csv_text);
+        assert_eq!(parsed[0].item_type, "login");
     }
 }

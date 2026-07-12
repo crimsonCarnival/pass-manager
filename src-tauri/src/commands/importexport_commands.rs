@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::State;
 
 use crate::importexport::{self, ExportItem, ImportSummary};
-use crate::vault::model::{NewItemInput, TotpInput};
+use crate::vault::model::{CreditCardInput, CustomFieldInput, NewItemInput, TotpInput};
 use crate::vault::repository;
 use crate::vault::session::SessionState;
 use crate::vault::VaultError;
@@ -42,6 +42,22 @@ fn export_item_to_new_input(item: ExportItem) -> NewItemInput {
         digits: item.totp_digits.unwrap_or(6),
         period: item.totp_period.unwrap_or(30),
     });
+    let credit_card = item.credit_card.map(|cc| CreditCardInput {
+        cardholder: cc.cardholder,
+        card_number: cc.card_number,
+        expiry: cc.expiry,
+        cvv: cc.cvv,
+        pin: cc.pin,
+    });
+    let custom_fields = item
+        .custom_fields
+        .into_iter()
+        .map(|f| CustomFieldInput {
+            label: f.label,
+            value: f.value,
+            hidden: f.hidden,
+        })
+        .collect();
     NewItemInput {
         title: item.title,
         website: item.website,
@@ -52,6 +68,9 @@ fn export_item_to_new_input(item: ExportItem) -> NewItemInput {
         password: item.password,
         notes: item.notes,
         totp,
+        item_type: item.item_type,
+        credit_card,
+        custom_fields,
     }
 }
 
