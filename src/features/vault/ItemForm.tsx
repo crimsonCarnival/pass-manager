@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/Button";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
 import { parseTotpEntry } from "../../utils/totp";
+import { isMobilePlatform } from "../../utils/platform";
 import type { CustomFieldInput, ItemDetail, ItemSummary, ItemType, VaultCategory } from "../../types";
 
 const CATEGORIES: VaultCategory[] = [
@@ -390,7 +391,7 @@ export function ItemForm({ mode, initial, initialPassword, focusTotp, onClose, o
                   </button>
                 </div>
               </Field>
-              <div className="grid grid-cols-3 gap-3">
+              <div className={["grid gap-3", isMobilePlatform() ? "grid-cols-1" : "grid-cols-3"].join(" ")}>
                 <Field label="Expiry">
                   <input
                     value={expiry}
@@ -453,37 +454,42 @@ export function ItemForm({ mode, initial, initialPassword, focusTotp, onClose, o
             </div>
             <div className="space-y-2">
               {customFields.map((field, i) => (
-                <div key={i} className="flex items-center gap-1.5">
+                <div
+                  key={i}
+                  className={isMobilePlatform() ? "space-y-1.5" : "flex items-center gap-1.5"}
+                >
                   <input
                     value={field.label}
                     onChange={(e) => updateCustomField(i, { label: e.target.value })}
-                    className={`${inputClass} w-28 shrink-0`}
+                    className={[inputClass, isMobilePlatform() ? "w-full" : "w-28 shrink-0"].join(" ")}
                     placeholder="Label"
                   />
-                  <input
-                    type={field.hidden ? "password" : "text"}
-                    value={field.value}
-                    onChange={(e) => updateCustomField(i, { value: e.target.value })}
-                    className={inputClass}
-                    placeholder="Value"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => updateCustomField(i, { hidden: !field.hidden })}
-                    aria-label={field.hidden ? "Show field" : "Hide field"}
-                    title={field.hidden ? "Currently masked" : "Currently visible"}
-                    className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-text"
-                  >
-                    {field.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeCustomField(i)}
-                    aria-label="Remove field"
-                    className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-danger"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <div className={isMobilePlatform() ? "flex items-center gap-1.5" : "contents"}>
+                    <input
+                      type={field.hidden ? "password" : "text"}
+                      value={field.value}
+                      onChange={(e) => updateCustomField(i, { value: e.target.value })}
+                      className={inputClass}
+                      placeholder="Value"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateCustomField(i, { hidden: !field.hidden })}
+                      aria-label={field.hidden ? "Show field" : "Hide field"}
+                      title={field.hidden ? "Currently masked" : "Currently visible"}
+                      className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-text"
+                    >
+                      {field.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomField(i)}
+                      aria-label="Remove field"
+                      className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-danger"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
