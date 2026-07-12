@@ -1,9 +1,15 @@
-import { Star, ShieldCheck } from "lucide-react";
+import { Star, ShieldCheck, StickyNote, CreditCard } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { SearchBar } from "../../components/ui/SearchBar";
 import { Favicon } from "../../components/ui/Favicon";
 import { Badge } from "../../components/ui/Badge";
 import { formatRelative } from "../../utils/time";
-import type { ItemSummary } from "../../types";
+import type { ItemSummary, ItemType } from "../../types";
+
+const TYPE_ICONS: Partial<Record<ItemType, LucideIcon>> = {
+  secure_note: StickyNote,
+  credit_card: CreditCard,
+};
 
 interface VaultListProps {
   items: ItemSummary[];
@@ -66,6 +72,7 @@ function VaultListItem({
   onClick: () => void;
 }) {
   const has2fa = item.tags.includes("2fa");
+  const TypeIcon = TYPE_ICONS[item.itemType];
 
   return (
     <li>
@@ -87,6 +94,7 @@ function VaultListItem({
             {has2fa && (
               <ShieldCheck size={12} className="shrink-0 text-success" />
             )}
+            {TypeIcon && <TypeIcon size={12} className="shrink-0 text-muted" />}
           </div>
           {/* Username is encrypted and not part of ItemSummary — showing it here
               would require decrypting every row just to render the list, which

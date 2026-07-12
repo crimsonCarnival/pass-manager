@@ -6,7 +6,9 @@ use zeroize::Zeroize;
 
 use crate::portable::{self, VaultProbe};
 use crate::totp::TotpCode;
-use crate::vault::model::{ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry};
+use crate::vault::model::{
+    CreditCardSecrets, ItemDetail, ItemInput, ItemSummary, NewItemInput, PasswordHistoryEntry,
+};
 use crate::vault::repository;
 use crate::vault::schema;
 use crate::vault::session::{SessionState, VaultSession};
@@ -92,6 +94,13 @@ pub fn list_items(state: State<SessionState>) -> Result<Vec<ItemSummary>, VaultE
 }
 
 #[tauri::command]
+pub fn search_items(state: State<SessionState>, query: String) -> Result<Vec<ItemSummary>, VaultError> {
+    with_session(&state, |session| {
+        repository::search_items(&session.conn, &session.key, &query)
+    })
+}
+
+#[tauri::command]
 pub fn get_item(state: State<SessionState>, id: String) -> Result<ItemDetail, VaultError> {
     with_session(&state, |session| {
         repository::get_item_detail(&session.conn, &session.key, &id)
@@ -167,5 +176,12 @@ pub fn get_totp_code(state: State<SessionState>, id: String) -> Result<TotpCode,
 pub fn reveal_totp_secret(state: State<SessionState>, id: String) -> Result<String, VaultError> {
     with_session(&state, |session| {
         repository::reveal_totp_secret(&session.conn, &session.key, &id)
+    })
+}
+
+#[tauri::command]
+pub fn reveal_credit_card(state: State<SessionState>, id: String) -> Result<CreditCardSecrets, VaultError> {
+    with_session(&state, |session| {
+        repository::reveal_credit_card(&session.conn, &session.key, &id)
     })
 }

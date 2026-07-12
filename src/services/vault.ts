@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   BackupEntry,
   BreachStatusEntry,
+  CreditCardSecrets,
   GeneratedPassword,
   GeneratorOptions,
   HealthReport,
@@ -31,6 +32,7 @@ export const vaultService = {
   lock: () => invoke<void>("lock_vault"),
 
   listItems: () => invoke<ItemSummary[]>("list_items"),
+  searchItems: (query: string) => invoke<ItemSummary[]>("search_items", { query }),
   getItem: (id: string) => invoke<ItemDetail>("get_item", { id }),
   revealPassword: (id: string) => invoke<string>("reveal_password", { id }),
   createItem: (input: NewItemInput) =>
@@ -48,6 +50,7 @@ export const vaultService = {
 
   getTotpCode: (id: string) => invoke<TotpCode>("get_totp_code", { id }),
   revealTotpSecret: (id: string) => invoke<string>("reveal_totp_secret", { id }),
+  revealCreditCard: (id: string) => invoke<CreditCardSecrets>("reveal_credit_card", { id }),
 
   generatePassword: (options: GeneratorOptions) =>
     invoke<GeneratedPassword>("generate_password", { options }),

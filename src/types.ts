@@ -15,6 +15,8 @@ export type VaultCategory =
   | "Shopping"
   | "Gaming";
 
+export type ItemType = "login" | "secure_note" | "credit_card";
+
 /** Plaintext-only fields — safe to list/search/sort without decrypting anything. */
 export interface ItemSummary {
   id: string;
@@ -25,6 +27,48 @@ export interface ItemSummary {
   favorite: boolean;
   createdAt: string;
   modifiedAt: string;
+  itemType: ItemType;
+}
+
+export interface TotpInput {
+  secret: string;
+  algorithm: "SHA1" | "SHA256" | "SHA512";
+  digits: number;
+  period: number;
+}
+
+/** cardNumber/cvv/pin deliberately excluded — revealed on demand via
+ * vaultService.revealCreditCard, same trust boundary as the password field. */
+export interface CreditCardSummary {
+  cardholder: string | null;
+  expiry: string | null;
+}
+
+export interface CreditCardSecrets {
+  cardNumber: string | null;
+  cvv: string | null;
+  pin: string | null;
+}
+
+export interface CreditCardInput {
+  cardholder: string | null;
+  cardNumber: string | null;
+  expiry: string | null;
+  cvv: string | null;
+  pin: string | null;
+}
+
+export interface CustomFieldEntry {
+  id: string;
+  label: string;
+  value: string;
+  hidden: boolean;
+}
+
+export interface CustomFieldInput {
+  label: string;
+  value: string;
+  hidden: boolean;
 }
 
 /** Adds the fields that require decryption. Password is deliberately excluded
@@ -34,13 +78,8 @@ export interface ItemDetail extends ItemSummary {
   email: string | null;
   notes: string | null;
   hasTotp: boolean;
-}
-
-export interface TotpInput {
-  secret: string;
-  algorithm: "SHA1" | "SHA256" | "SHA512";
-  digits: number;
-  period: number;
+  creditCard: CreditCardSummary | null;
+  customFields: CustomFieldEntry[];
 }
 
 export interface NewItemInput {
@@ -53,6 +92,9 @@ export interface NewItemInput {
   password: string;
   notes: string | null;
   totp: TotpInput | null;
+  itemType: ItemType;
+  creditCard: CreditCardInput | null;
+  customFields: CustomFieldInput[];
 }
 
 export interface ItemInput {
@@ -69,6 +111,10 @@ export interface ItemInput {
   /** Non-null replaces/sets the TOTP secret. null + removeTotp: false means unchanged. */
   totp: TotpInput | null;
   removeTotp: boolean;
+  /** Non-null replaces all credit card fields at once; null keeps them unchanged. */
+  creditCard: CreditCardInput | null;
+  /** Full replacement set — always overwrites the previous custom fields. */
+  customFields: CustomFieldInput[];
 }
 
 export interface TotpCode {

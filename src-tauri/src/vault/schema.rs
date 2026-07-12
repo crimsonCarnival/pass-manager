@@ -29,7 +29,13 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
             notes_nonce BLOB, notes_ct BLOB,
             totp_secret_nonce BLOB, totp_secret_ct BLOB,
-            totp_algorithm TEXT, totp_digits INTEGER, totp_period INTEGER
+            totp_algorithm TEXT, totp_digits INTEGER, totp_period INTEGER,
+            item_type TEXT NOT NULL DEFAULT 'login',
+            cardholder_nonce BLOB, cardholder_ct BLOB,
+            card_number_nonce BLOB, card_number_ct BLOB,
+            expiry TEXT,
+            cvv_nonce BLOB, cvv_ct BLOB,
+            pin_nonce BLOB, pin_ct BLOB
         );
         CREATE INDEX IF NOT EXISTS idx_items_title ON items(title);
         CREATE TABLE IF NOT EXISTS password_history (
@@ -45,10 +51,20 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), VaultError> {
             breached INTEGER NOT NULL,
             checked_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS custom_fields (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+            label TEXT NOT NULL,
+            value_nonce BLOB NOT NULL, value_ct BLOB NOT NULL,
+            hidden INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_custom_fields_item ON custom_fields(item_id);
         ",
     )?;
     migrate_password_changed_at(conn)?;
     migrate_totp_columns(conn)?;
+    migrate_item_type_columns(conn)?;
     Ok(())
 }
 
@@ -85,6 +101,26 @@ fn migrate_totp_columns(conn: &Connection) -> Result<(), VaultError> {
              ALTER TABLE items ADD COLUMN totp_algorithm TEXT;
              ALTER TABLE items ADD COLUMN totp_digits INTEGER;
              ALTER TABLE items ADD COLUMN totp_period INTEGER;",
+        )?;
+    }
+    Ok(())
+}
+
+/// Vaults created before item types existed lack these columns.
+fn migrate_item_type_columns(conn: &Connection) -> Result<(), VaultError> {
+    let columns = items_columns(conn)?;
+    if !columns.iter().any(|name| name == "item_type") {
+        conn.execute_batch(
+            "ALTER TABLE items ADD COLUMN item_type TEXT NOT NULL DEFAULT 'login';
+             ALTER TABLE items ADD COLUMN cardholder_nonce BLOB;
+             ALTER TABLE items ADD COLUMN cardholder_ct BLOB;
+             ALTER TABLE items ADD COLUMN card_number_nonce BLOB;
+             ALTER TABLE items ADD COLUMN card_number_ct BLOB;
+             ALTER TABLE items ADD COLUMN expiry TEXT;
+             ALTER TABLE items ADD COLUMN cvv_nonce BLOB;
+             ALTER TABLE items ADD COLUMN cvv_ct BLOB;
+             ALTER TABLE items ADD COLUMN pin_nonce BLOB;
+             ALTER TABLE items ADD COLUMN pin_ct BLOB;",
         )?;
     }
     Ok(())
@@ -179,5 +215,63 @@ mod tests {
         for expected in ["totp_secret_nonce", "totp_secret_ct", "totp_algorithm", "totp_digits", "totp_period"] {
             assert!(columns.iter().any(|c| c == expected), "missing column {expected}");
         }
+    }
+
+    #[test]
+    fn adds_item_type_and_credit_card_columns_to_pre_existing_items_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                website TEXT,
+                category TEXT NOT NULL,
+                tags TEXT NOT NULL,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                modified_at TEXT NOT NULL,
+                password_changed_at TEXT NOT NULL DEFAULT '',
+                username_nonce BLOB, username_ct BLOB,
+                email_nonce BLOB, email_ct BLOB,
+                password_nonce BLOB NOT NULL, password_ct BLOB NOT NULL,
+                notes_nonce BLOB, notes_ct BLOB,
+                totp_secret_nonce BLOB, totp_secret_ct BLOB,
+                totp_algorithm TEXT, totp_digits INTEGER, totp_period INTEGER
+            );
+            INSERT INTO items (id, title, category, tags, created_at, modified_at, password_nonce, password_ct)
+            VALUES ('x', 'Old', 'Personal', '[]', '2025-01-01T00:00:00Z', '2025-06-01T00:00:00Z', x'00', x'00');",
+        )
+        .unwrap();
+
+        initialize_schema(&conn).unwrap();
+
+        let columns = items_columns(&conn).unwrap();
+        for expected in [
+            "item_type", "cardholder_nonce", "cardholder_ct", "card_number_nonce", "card_number_ct",
+            "expiry", "cvv_nonce", "cvv_ct", "pin_nonce", "pin_ct",
+        ] {
+            assert!(columns.iter().any(|c| c == expected), "missing column {expected}");
+        }
+
+        let item_type: String = conn
+            .query_row("SELECT item_type FROM items WHERE id = 'x'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(item_type, "login");
+    }
+
+    #[test]
+    fn creates_custom_fields_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        initialize_schema(&conn).unwrap();
+
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'custom_fields'")
+            .unwrap();
+        let names: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(names.len(), 1);
     }
 }

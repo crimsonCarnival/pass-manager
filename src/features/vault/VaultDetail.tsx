@@ -20,6 +20,11 @@ import {
   Clock,
   Paperclip,
   QrCode,
+  CreditCard,
+  StickyNote,
+  ListPlus,
+  Calendar,
+  Lock,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -36,6 +41,12 @@ import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
 import { formatDate } from "../../utils/time";
 import type { ItemDetail, PasswordHistoryEntry } from "../../types";
+
+const TYPE_ICONS: Record<ItemDetail["itemType"], LucideIcon> = {
+  login: KeyRound,
+  secure_note: StickyNote,
+  credit_card: CreditCard,
+};
 
 interface VaultDetailProps {
   item: ItemDetail;
@@ -58,15 +69,35 @@ export function VaultDetail({
   const [history, setHistory] = useState<PasswordHistoryEntry[]>([]);
   const [revealedHistory, setRevealedHistory] = useState<Record<string, string>>({});
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [revealedCard, setRevealedCard] = useState<{ cardNumber: string | null; cvv: string | null; pin: string | null } | null>(null);
+  const [revealingCard, setRevealingCard] = useState(false);
+  const [revealedFields, setRevealedFields] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setRevealedPassword(null);
     setRevealedHistory({});
+    setRevealedCard(null);
+    setRevealedFields({});
     vaultService
       .listPasswordHistory(item.id)
       .then(setHistory)
       .catch(() => setHistory([]));
   }, [item.id, item.modifiedAt]);
+
+  async function handleToggleCardReveal() {
+    if (revealedCard !== null) {
+      setRevealedCard(null);
+      return;
+    }
+    setRevealingCard(true);
+    try {
+      setRevealedCard(await vaultService.revealCreditCard(item.id));
+    } catch {
+      pushToast("Couldn't reveal card details.");
+    } finally {
+      setRevealingCard(false);
+    }
+  }
 
   async function copyPlain(label: string, value: string) {
     await copyToClipboard(value);
@@ -135,7 +166,13 @@ export function VaultDetail({
               <Star size={16} className="fill-warning text-warning" />
             )}
           </div>
-          <span className="text-sm text-muted">{item.category}</span>
+          <span className="flex items-center gap-1.5 text-sm text-muted">
+            {(() => {
+              const TypeIcon = TYPE_ICONS[item.itemType];
+              return <TypeIcon size={13} />;
+            })()}
+            {item.category}
+          </span>
         </div>
       </div>
 
@@ -208,27 +245,119 @@ export function VaultDetail({
           </InformationCard>
         )}
 
-        <InformationCard
-          icon={KeyRound}
-          label="Password"
-          mono
-          actions={
-            <>
-              <CardAction
-                icon={revealedPassword !== null ? EyeOff : Eye}
-                label={revealedPassword !== null ? "Hide password" : "Reveal password"}
-                onClick={handleToggleReveal}
-                disabled={revealing}
-              />
-              <CardAction icon={RefreshCw} label="Generate new password" disabled />
-              <CardAction icon={Copy} label="Copy password" onClick={() => void copyPassword()} />
-            </>
-          }
-        >
-          <span className="transition-all">
-            {revealedPassword !== null ? revealedPassword : "•".repeat(16)}
-          </span>
-        </InformationCard>
+        {item.itemType === "login" && (
+          <InformationCard
+            icon={KeyRound}
+            label="Password"
+            mono
+            actions={
+              <>
+                <CardAction
+                  icon={revealedPassword !== null ? EyeOff : Eye}
+                  label={revealedPassword !== null ? "Hide password" : "Reveal password"}
+                  onClick={handleToggleReveal}
+                  disabled={revealing}
+                />
+                <CardAction icon={RefreshCw} label="Generate new password" disabled />
+                <CardAction icon={Copy} label="Copy password" onClick={() => void copyPassword()} />
+              </>
+            }
+          >
+            <span className="transition-all">
+              {revealedPassword !== null ? revealedPassword : "•".repeat(16)}
+            </span>
+          </InformationCard>
+        )}
+
+        {item.itemType === "credit_card" && item.creditCard && (
+          <>
+            {item.creditCard.cardholder && (
+              <InformationCard
+                icon={User}
+                label="Cardholder"
+                actions={<CardAction icon={Copy} label="Copy cardholder" onClick={() => void copyPlain("Cardholder", item.creditCard!.cardholder!)} />}
+              >
+                {item.creditCard.cardholder}
+              </InformationCard>
+            )}
+            <InformationCard
+              icon={CreditCard}
+              label="Card number"
+              mono
+              actions={
+                <>
+                  <CardAction
+                    icon={revealedCard !== null ? EyeOff : Eye}
+                    label={revealedCard !== null ? "Hide card details" : "Reveal card details"}
+                    onClick={() => void handleToggleCardReveal()}
+                    disabled={revealingCard}
+                  />
+                  <CardAction
+                    icon={Copy}
+                    label="Copy card number"
+                    onClick={async () => {
+                      const c = revealedCard ?? (await vaultService.revealCreditCard(item.id).catch(() => null));
+                      if (!c?.cardNumber) {
+                        pushToast("Couldn't reveal card details.");
+                        return;
+                      }
+                      await copyPlain("Card number", c.cardNumber);
+                    }}
+                  />
+                </>
+              }
+            >
+              {revealedCard !== null ? revealedCard.cardNumber ?? "—" : "•".repeat(16)}
+            </InformationCard>
+            {item.creditCard.expiry && (
+              <InformationCard icon={Calendar} label="Expiry">
+                {item.creditCard.expiry}
+              </InformationCard>
+            )}
+            <InformationCard
+              icon={Lock}
+              label="CVV"
+              mono
+              actions={
+                <CardAction
+                  icon={Copy}
+                  label="Copy CVV"
+                  onClick={async () => {
+                    const c = revealedCard ?? (await vaultService.revealCreditCard(item.id).catch(() => null));
+                    if (!c?.cvv) {
+                      pushToast("Couldn't reveal card details.");
+                      return;
+                    }
+                    await copyPlain("CVV", c.cvv);
+                  }}
+                />
+              }
+            >
+              {revealedCard !== null ? revealedCard.cvv ?? "—" : "•••"}
+            </InformationCard>
+            <InformationCard
+              icon={Lock}
+              label="PIN"
+              mono
+              actions={
+                <CardAction
+                  icon={Copy}
+                  label="Copy PIN"
+                  onClick={async () => {
+                    const c = revealedCard ?? (await vaultService.revealCreditCard(item.id).catch(() => null));
+                    if (!c?.pin) {
+                      pushToast("Couldn't reveal card details.");
+                      return;
+                    }
+                    await copyPlain("PIN", c.pin);
+                  }}
+                />
+              }
+            >
+              {revealedCard !== null ? revealedCard.pin ?? "—" : "••••"}
+            </InformationCard>
+          </>
+        )}
 
         {item.notes && (
           <InformationCard
@@ -242,54 +371,98 @@ export function VaultDetail({
       </div>
 
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-        {item.hasTotp ? (
-          <TotpCard itemId={item.id} />
-        ) : (
-          <button
-            type="button"
-            onClick={() => onEdit(true)}
-            className="rounded-xl border border-dashed border-border bg-surface/40 p-3.5 text-left transition hover:border-border/80"
-          >
-            <div className="flex items-center gap-2 text-sm font-medium text-muted">
-              <QrCode size={15} />
-              One-time code (TOTP)
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Add an authenticator secret to show rotating 2FA codes here.
-            </p>
-          </button>
-        )}
-        {history.length === 0 ? (
-          <ReservedBlock
-            icon={History}
-            title="Password history"
-            body="Previous passwords will be listed here once you change this one."
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            className="rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-border/80"
-          >
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <History size={15} className="text-muted" />
-              Password history
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              {history.length} previous password{history.length === 1 ? "" : "s"} — view
-            </p>
-          </button>
-        )}
+        {item.itemType === "login" &&
+          (item.hasTotp ? (
+            <TotpCard itemId={item.id} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => onEdit(true)}
+              className="rounded-xl border border-dashed border-border bg-surface/40 p-3.5 text-left transition hover:border-border/80"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium text-muted">
+                <QrCode size={15} />
+                One-time code (TOTP)
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Add an authenticator secret to show rotating 2FA codes here.
+              </p>
+            </button>
+          ))}
+        {item.itemType === "login" &&
+          (history.length === 0 ? (
+            <ReservedBlock
+              icon={History}
+              title="Password history"
+              body="Previous passwords will be listed here once you change this one."
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-border/80"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <History size={15} className="text-muted" />
+                Password history
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {history.length} previous password{history.length === 1 ? "" : "s"} — view
+              </p>
+            </button>
+          ))}
         <ReservedBlock
           icon={Paperclip}
           title="Attachments"
           body="Encrypted files — recovery keys, licences — attach to this entry."
         />
-        <ReservedBlock
-          icon={Tag}
-          title="Custom fields"
-          body="Add typed fields: PIN, security question, API key, and more."
-        />
+        {item.customFields.length === 0 ? (
+          <ReservedBlock
+            icon={ListPlus}
+            title="Custom fields"
+            body="Add typed fields: PIN, security question, API key, and more."
+          />
+        ) : (
+          <div className="rounded-xl border border-border bg-surface p-3.5 sm:col-span-2">
+            <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+              <ListPlus size={15} className="text-muted" />
+              Custom fields
+            </div>
+            <div className="space-y-1.5">
+              {item.customFields.map((f) => {
+                const revealed = !f.hidden || revealedFields[f.id];
+                return (
+                  <div key={f.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="shrink-0 text-muted">{f.label}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="truncate">{revealed ? f.value : "•".repeat(Math.min(f.value.length, 12) || 8)}</span>
+                      {f.hidden && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedFields((r) => ({ ...r, [f.id]: !r[f.id] }))
+                          }
+                          aria-label={revealed ? "Hide field" : "Show field"}
+                          className="shrink-0 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text"
+                        >
+                          {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void copyPlain(f.label, f.value)}
+                        aria-label="Copy value"
+                        className="shrink-0 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-text"
+                      >
+                        <Copy size={12} />
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {item.tags.length > 0 && (

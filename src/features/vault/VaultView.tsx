@@ -19,18 +19,24 @@ export function VaultView() {
   const [formOpen, setFormOpen] = useState<"create" | "edit" | null>(null);
   const [focusTotp, setFocusTotp] = useState(false);
 
-  const refreshItems = useCallback(async () => {
-    try {
-      const result = await vaultService.listItems();
-      setItems(result);
-    } catch {
-      pushToast("Couldn't load vault items.");
-    }
-  }, [pushToast]);
+  const refreshItems = useCallback(
+    async (q: string) => {
+      try {
+        const result = q.trim() ? await vaultService.searchItems(q) : await vaultService.listItems();
+        setItems(result);
+      } catch {
+        pushToast("Couldn't load vault items.");
+      }
+    },
+    [pushToast],
+  );
 
+  // Debounced when driven by typing (query changes); immediate on mount.
   useEffect(() => {
-    refreshItems();
-  }, [refreshItems]);
+    const handle = setTimeout(() => void refreshItems(query), query ? 200 : 0);
+    return () => clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   useEffect(() => {
     if (!selectedItemId) {
@@ -54,19 +60,11 @@ export function VaultView() {
     };
   }, [selectedItemId, pushToast]);
 
-  const filtered = items.filter((it) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return [it.title, it.website ?? "", ...it.tags].some((f) =>
-      f.toLowerCase().includes(q),
-    );
-  });
-
   async function handleDelete(id: string) {
     try {
       await vaultService.deleteItem(id);
       selectItem(null);
-      await refreshItems();
+      await refreshItems(query);
       pushToast("Entry deleted.");
     } catch {
       pushToast("Couldn't delete that entry.");
@@ -76,7 +74,7 @@ export function VaultView() {
   async function handleToggleFavorite(id: string) {
     try {
       await vaultService.toggleFavorite(id);
-      await refreshItems();
+      await refreshItems(query);
       if (useAppStore.getState().selectedItemId === id) {
         const d = await vaultService.getItem(id);
         setDetail(d);
@@ -91,7 +89,7 @@ export function VaultView() {
       <VaultToolbar onNewEntry={() => setFormOpen("create")} />
       <div className="flex min-h-0 flex-1">
         <VaultList
-          items={filtered}
+          items={items}
           query={query}
           onQueryChange={setQuery}
           selectedId={selectedItemId}
@@ -132,7 +130,7 @@ export function VaultView() {
           onSaved={async (summary) => {
             setFormOpen(null);
             setFocusTotp(false);
-            await refreshItems();
+            await refreshItems(query);
             selectItem(summary.id);
           }}
         />
