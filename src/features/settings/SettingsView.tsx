@@ -48,41 +48,66 @@ const NAV: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
 
 export function SettingsView() {
   const [section, setSection] = useState<SettingsSection>("appearance");
+  const [hasPickedSection, setHasPickedSection] = useState(false);
+  const mobile = isMobilePlatform();
+  const showNav = !mobile || !hasPickedSection;
+  const showPanel = !mobile || hasPickedSection;
 
   return (
     <div className="flex h-full">
       {/* Sub-nav */}
-      <nav className="w-52 shrink-0 border-r border-border p-3">
-        {NAV.map(({ id, label, icon: Icon }) => {
-          const active = id === section;
-          return (
-            <button
-              key={id}
-              onClick={() => setSection(id)}
-              className={[
-                "mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition",
-                active
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-muted hover:bg-surface-2 hover:text-text",
-              ].join(" ")}
-            >
-              <Icon size={16} />
-              {label}
-            </button>
-          );
-        })}
-      </nav>
+      {showNav && (
+        <nav
+          className={[
+            "shrink-0 border-r border-border p-3",
+            mobile ? "w-full" : "w-52",
+          ].join(" ")}
+        >
+          {NAV.map(({ id, label, icon: Icon }) => {
+            const active = id === section;
+            return (
+              <button
+                key={id}
+                onClick={() => {
+                  setSection(id);
+                  setHasPickedSection(true);
+                }}
+                className={[
+                  "mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition",
+                  active
+                    ? "bg-primary/10 font-medium text-primary"
+                    : "text-muted hover:bg-surface-2 hover:text-text",
+                ].join(" ")}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Panel */}
-      <div className="flex-1 overflow-y-auto px-8 py-6">
-        {section === "appearance" && <AppearancePanel />}
-        {section === "general" && <GeneralPanel />}
-        {section === "security" && <SecurityPanel />}
-        {section === "backups" && <BackupsPanel />}
-        {section === "importexport" && <ImportExportPanel />}
-        {section === "advanced" && <AdvancedPanel />}
-        {section === "about" && <AboutPanel />}
-      </div>
+      {showPanel && (
+        <div className={["flex-1 overflow-y-auto py-6", mobile ? "px-4" : "px-8"].join(" ")}>
+          {mobile && (
+            <button
+              type="button"
+              onClick={() => setHasPickedSection(false)}
+              className="mb-4 flex items-center gap-1.5 text-sm text-muted transition hover:text-text"
+            >
+              ← Back to settings
+            </button>
+          )}
+          {section === "appearance" && <AppearancePanel />}
+          {section === "general" && <GeneralPanel />}
+          {section === "security" && <SecurityPanel />}
+          {section === "backups" && <BackupsPanel />}
+          {section === "importexport" && <ImportExportPanel />}
+          {section === "advanced" && <AdvancedPanel />}
+          {section === "about" && <AboutPanel />}
+        </div>
+      )}
     </div>
   );
 }
