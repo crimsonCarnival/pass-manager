@@ -74,8 +74,13 @@ pnpm tauri build
   (never silently spins up a second vault).
 - Optional website favicons (off by default — fetches from Google's favicon
   service, so it's opt-in like the breach check).
+- Backups: manual or opportunistic-automatic (checked on unlock, no
+  background service), stored next to the vault so they travel with a
+  relocated one, rotation by keep-count, and restore with an automatic
+  pre-restore safety backup.
 - Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
-  opt-in, auto-lock, vault location, favicon opt-in, and launch-on-start.
+  opt-in, auto-lock, vault location, favicon opt-in, launch-on-start, and
+  backup/restore.
 
 Biometrics and the other item types/features below are not yet built.
 
@@ -88,7 +93,8 @@ Biometrics and the other item types/features below are not yet built.
 4. ~~Health dashboard + breach detection~~ — done: local scoring, opt-in HIBP
    k-anonymity check.
 5. ~~TOTP~~ (done: RFC 6238, manual/URI entry), attachments, QR.
-6. Import/export, backup/restore.
+6. Import/export, ~~backup/restore~~ (done: manual + opportunistic-automatic
+   backups, rotation, restore with a pre-restore safety net).
 7. Biometrics, multiple vaults, ~~portable mode~~ (done: relocatable vault
    location), polish.
 

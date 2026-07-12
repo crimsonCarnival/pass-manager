@@ -148,6 +148,21 @@ pub fn set_location(app: &tauri::AppHandle, new_dir: &Path) -> Result<(), VaultE
     write_pointer_dir(app, new_dir)
 }
 
+/// Re-resolves the vault after a relocation/restore. `LocationUnavailable`
+/// (nothing reachable) collapses to "doesn't exist" here rather than an
+/// error — the caller already knows a location change just happened, so a
+/// missing vault is reported the same way it would be on a normal first run.
+pub fn current_probe(app: &tauri::AppHandle) -> Result<VaultProbe, VaultError> {
+    match resolve_existing_vault_dir(app) {
+        Ok(resolved) => {
+            let exists = vault_path(resolved.dir()).exists();
+            Ok(VaultProbe { exists, using_fallback: exists && resolved.used_fallback() })
+        }
+        Err(VaultError::LocationUnavailable(_)) => Ok(VaultProbe { exists: false, using_fallback: false }),
+        Err(e) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

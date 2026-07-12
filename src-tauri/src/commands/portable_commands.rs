@@ -12,17 +12,6 @@ pub fn get_vault_location(app: tauri::AppHandle) -> Result<VaultLocationInfo, Va
     portable::location_info(&app)
 }
 
-fn probe_after_relocation(app: &tauri::AppHandle) -> Result<VaultProbe, VaultError> {
-    match portable::resolve_existing_vault_dir(app) {
-        Ok(resolved) => {
-            let exists = portable::vault_path(resolved.dir()).exists();
-            Ok(VaultProbe { exists, using_fallback: exists && resolved.used_fallback() })
-        }
-        Err(VaultError::LocationUnavailable(_)) => Ok(VaultProbe { exists: false, using_fallback: false }),
-        Err(e) => Err(e),
-    }
-}
-
 /// Locks the session (required to close the file handle before moving
 /// vault.db on Windows), moves the vault file into `new_dir`, and updates
 /// the location pointer.
@@ -48,7 +37,7 @@ pub fn relocate_vault(
         std::fs::rename(&from, &to)?;
     }
     portable::set_location(&app, &new_dir)?;
-    probe_after_relocation(&app)
+    portable::current_probe(&app)
 }
 
 /// Repoints at `new_dir` without moving any file — for reconnecting to a
@@ -57,5 +46,5 @@ pub fn relocate_vault(
 #[tauri::command]
 pub fn point_vault_location(app: tauri::AppHandle, new_dir: String) -> Result<VaultProbe, VaultError> {
     portable::set_location(&app, &PathBuf::from(new_dir))?;
-    probe_after_relocation(&app)
+    portable::current_probe(&app)
 }

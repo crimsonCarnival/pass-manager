@@ -145,3 +145,8 @@ export interface VaultLocationInfo {
   dir: string;
   isDefault: boolean;
 }
+
+export interface BackupEntry {
+  filename: string;
+  createdAt: string;
+}

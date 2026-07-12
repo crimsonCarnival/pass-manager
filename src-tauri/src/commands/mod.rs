@@ -1,8 +1,10 @@
+mod backup_commands;
 mod generator_commands;
 mod health_commands;
 mod portable_commands;
 mod vault_commands;
 
+pub use backup_commands::*;
 pub use generator_commands::*;
 pub use health_commands::*;
 pub use portable_commands::*;

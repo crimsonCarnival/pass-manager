@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod crypto;
 mod generator;
@@ -43,6 +44,9 @@ pub fn run() {
             commands::get_vault_location,
             commands::relocate_vault,
             commands::point_vault_location,
+            commands::list_backups,
+            commands::create_backup,
+            commands::restore_backup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

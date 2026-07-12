@@ -19,9 +19,11 @@ import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { RestoreBackupModal } from "./RestoreBackupModal";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
-import type { Theme, VaultLocationInfo } from "../../types";
+import { formatDate } from "../../utils/time";
+import type { BackupEntry, Theme, VaultLocationInfo } from "../../types";
 
 type SettingsSection =
   | "general"
@@ -307,17 +309,145 @@ function SecurityPanel() {
   );
 }
 
+const BACKUP_FREQUENCY_OPTIONS: { label: string; value: number | null }[] = [
+  { label: "Off", value: null },
+  { label: "Daily", value: 1 },
+  { label: "Weekly", value: 7 },
+];
+
+const BACKUP_KEEP_OPTIONS: { label: string; value: number | null }[] = [
+  { label: "5", value: 5 },
+  { label: "10", value: 10 },
+  { label: "20", value: 20 },
+  { label: "Unlimited", value: null },
+];
+
 function BackupsPanel() {
+  const pushToast = useAppStore((s) => s.pushToast);
+  const backupFrequencyDays = useAppStore((s) => s.backupFrequencyDays);
+  const setBackupFrequencyDays = useAppStore((s) => s.setBackupFrequencyDays);
+  const backupKeepVersions = useAppStore((s) => s.backupKeepVersions);
+  const setBackupKeepVersions = useAppStore((s) => s.setBackupKeepVersions);
+  const restoreBackup = useAppStore((s) => s.restoreBackup);
+
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backingUp, setBackingUp] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+
+  async function refreshBackups() {
+    try {
+      setBackups(await vaultService.listBackups());
+    } catch {
+      setBackups([]);
+    }
+  }
+
+  useEffect(() => {
+    void refreshBackups();
+  }, []);
+
+  async function handleBackupNow() {
+    setBackingUp(true);
+    try {
+      await vaultService.createBackup(backupKeepVersions);
+      await refreshBackups();
+      pushToast("Backup created.");
+    } catch {
+      pushToast("Couldn't create a backup.");
+    } finally {
+      setBackingUp(false);
+    }
+  }
+
+  async function handleRestore(filename: string) {
+    setRestoreOpen(false);
+    try {
+      await restoreBackup(filename);
+      pushToast("Vault restored — unlock with that backup's master password.");
+    } catch {
+      pushToast("Couldn't restore that backup.");
+    }
+  }
+
+  const lastBackup = backups[0];
+
   return (
     <div className="max-w-xl">
       <SectionHeader title="Backups" description="Encrypted, local backups of your vault." />
       <div className="mt-6">
         <SettingGroup title="Automatic backups">
-          <SettingRow label="Frequency" control={readOnly("Daily")} />
-          <SettingRow label="Keep versions" control={readOnly("10")} />
-          <SettingRow label="Last backup" control={readOnly("Never")} />
+          <SettingRow
+            label="Frequency"
+            description="Checked opportunistically on unlock — not a background service."
+            control={
+              <select
+                value={backupFrequencyDays ?? "off"}
+                onChange={(e) =>
+                  setBackupFrequencyDays(e.target.value === "off" ? null : Number(e.target.value))
+                }
+                className="rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs outline-none focus:border-primary"
+              >
+                {BACKUP_FREQUENCY_OPTIONS.map(({ label, value }) => (
+                  <option key={label} value={value ?? "off"}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingRow
+            label="Keep versions"
+            control={
+              <select
+                value={backupKeepVersions ?? "unlimited"}
+                onChange={(e) =>
+                  setBackupKeepVersions(
+                    e.target.value === "unlimited" ? null : Number(e.target.value),
+                  )
+                }
+                className="rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs outline-none focus:border-primary"
+              >
+                {BACKUP_KEEP_OPTIONS.map(({ label, value }) => (
+                  <option key={label} value={value ?? "unlimited"}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingRow
+            label="Last backup"
+            control={readOnly(lastBackup ? formatDate(lastBackup.createdAt) : "Never")}
+          />
         </SettingGroup>
+        <div className="mt-4 flex gap-2">
+          <Button
+            variant="subtle"
+            size="sm"
+            icon={<DatabaseBackup size={14} />}
+            onClick={() => void handleBackupNow()}
+            disabled={backingUp}
+          >
+            {backingUp ? "Backing up…" : "Back up now"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setRestoreOpen(true)}
+            disabled={backups.length === 0}
+          >
+            Restore…
+          </Button>
+        </div>
       </div>
+
+      {restoreOpen && (
+        <RestoreBackupModal
+          entries={backups}
+          onRestore={(filename) => void handleRestore(filename)}
+          onClose={() => setRestoreOpen(false)}
+        />
+      )}
     </div>
   );
 }

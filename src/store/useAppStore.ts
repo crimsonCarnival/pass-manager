@@ -8,6 +8,8 @@ const BREACH_CHECK_KEY = "mypsswds.breachCheckEnabled";
 const SHOW_FAVICONS_KEY = "mypsswds.showFaviconsEnabled";
 const AUTO_LOCK_KEY = "mypsswds.autoLockMinutes";
 const LOCK_ON_MINIMIZE_KEY = "mypsswds.lockOnMinimize";
+const BACKUP_FREQUENCY_KEY = "mypsswds.backupFrequencyDays";
+const BACKUP_KEEP_VERSIONS_KEY = "mypsswds.backupKeepVersions";
 
 export interface Toast {
   id: number;
@@ -42,6 +44,20 @@ function readInitialAutoLockMinutes(): number | null {
   return Number.isFinite(n) && n > 0 ? n : 5;
 }
 
+function readInitialBackupFrequencyDays(): number | null {
+  const saved = localStorage.getItem(BACKUP_FREQUENCY_KEY);
+  if (saved === "off") return null;
+  const n = Number(saved);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function readInitialBackupKeepVersions(): number | null {
+  const saved = localStorage.getItem(BACKUP_KEEP_VERSIONS_KEY);
+  if (saved === "unlimited") return null;
+  const n = Number(saved);
+  return Number.isFinite(n) && n > 0 ? n : 10;
+}
+
 export type VaultStatus =
   | "checking"
   | "no-vault"
@@ -69,6 +85,10 @@ interface AppState {
   vaultUsingFallbackLocation: boolean;
   /** The unreachable custom path, set only when vaultStatus is "location-unavailable". */
   unavailableLocationPath: string | null;
+  /** Days between opportunistic auto-backups (checked on unlock); null = off. */
+  backupFrequencyDays: number | null;
+  /** Backups to retain after rotation; null = unlimited. */
+  backupKeepVersions: number | null;
 
   // --- vault lifecycle ---
   checkVault: () => Promise<void>;
@@ -101,6 +121,12 @@ interface AppState {
   relocateVaultLocation: (newDir: string) => Promise<void>;
   pointVaultLocation: (newDir: string) => Promise<void>;
 
+  // --- backups ---
+  setBackupFrequencyDays: (days: number | null) => void;
+  setBackupKeepVersions: (versions: number | null) => void;
+  maybeAutoBackup: () => Promise<void>;
+  restoreBackup: (filename: string) => Promise<void>;
+
   // --- toasts ---
   pushToast: (message: string) => void;
   dismissToast: (id: number) => void;
@@ -119,6 +145,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   lockOnMinimize: localStorage.getItem(LOCK_ON_MINIMIZE_KEY) === "true",
   vaultUsingFallbackLocation: false,
   unavailableLocationPath: null,
+  backupFrequencyDays: readInitialBackupFrequencyDays(),
+  backupKeepVersions: readInitialBackupKeepVersions(),
 
   checkVault: async () => {
     try {
@@ -143,11 +171,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   createVault: async (masterPassword) => {
     await vaultService.create(masterPassword);
     set({ vaultStatus: "unlocked" });
+    void get().maybeAutoBackup();
   },
 
   unlock: async (masterPassword) => {
     await vaultService.unlock(masterPassword);
     set({ vaultStatus: "unlocked" });
+    void get().maybeAutoBackup();
   },
 
   lock: async () => {
@@ -220,6 +250,40 @@ export const useAppStore = create<AppState>((set, get) => ({
       vaultStatus: probe.exists ? "locked" : "no-vault",
       vaultUsingFallbackLocation: probe.usingFallback,
       unavailableLocationPath: null,
+    });
+  },
+
+  setBackupFrequencyDays: (days) => {
+    localStorage.setItem(BACKUP_FREQUENCY_KEY, days === null ? "off" : String(days));
+    set({ backupFrequencyDays: days });
+  },
+
+  setBackupKeepVersions: (versions) => {
+    localStorage.setItem(BACKUP_KEEP_VERSIONS_KEY, versions === null ? "unlimited" : String(versions));
+    set({ backupKeepVersions: versions });
+  },
+
+  maybeAutoBackup: async () => {
+    const frequencyDays = get().backupFrequencyDays;
+    if (frequencyDays === null) return;
+    try {
+      const backups = await vaultService.listBackups();
+      const newest = backups[0];
+      const dueSince = newest ? Date.now() - new Date(newest.createdAt).getTime() : Infinity;
+      if (dueSince >= frequencyDays * 24 * 60 * 60 * 1000) {
+        await vaultService.createBackup(get().backupKeepVersions);
+        get().pushToast("Automatic backup created.");
+      }
+    } catch {
+      // Opportunistic — never blocks unlock on failure.
+    }
+  },
+
+  restoreBackup: async (filename) => {
+    const probe = await vaultService.restoreBackup(filename);
+    set({
+      vaultStatus: probe.exists ? "locked" : "no-vault",
+      selectedItemId: null,
     });
   },
 

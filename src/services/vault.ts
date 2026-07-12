@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BackupEntry,
   BreachStatusEntry,
   GeneratedPassword,
   GeneratorOptions,
@@ -61,4 +62,10 @@ export const vaultService = {
   relocateVault: (newDir: string) => invoke<VaultProbe>("relocate_vault", { newDir }),
   pointVaultLocation: (newDir: string) =>
     invoke<VaultProbe>("point_vault_location", { newDir }),
+
+  listBackups: () => invoke<BackupEntry[]>("list_backups"),
+  createBackup: (keepVersions: number | null) =>
+    invoke<BackupEntry>("create_backup", { keepVersions }),
+  restoreBackup: (filename: string) =>
+    invoke<VaultProbe>("restore_backup", { filename }),
 };
