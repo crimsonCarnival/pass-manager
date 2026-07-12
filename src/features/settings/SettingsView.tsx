@@ -14,7 +14,6 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { isEnabled, enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
-import { platform } from "@tauri-apps/plugin-os";
 import { SectionHeader } from "../../components/ui/SectionHeader";
 import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
@@ -25,6 +24,7 @@ import { RestoreBackupModal } from "./RestoreBackupModal";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService, isVaultError } from "../../services/vault";
 import { formatDate } from "../../utils/time";
+import { isMobilePlatform } from "../../utils/platform";
 import type { AccentColor, BackupEntry, FontSize, Theme, VaultLocationInfo } from "../../types";
 
 type SettingsSection =
@@ -212,15 +212,13 @@ function AppearancePanel() {
   );
 }
 
-const IS_MOBILE = platform() === "android" || platform() === "ios";
-
 function GeneralPanel() {
   const pushToast = useAppStore((s) => s.pushToast);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (IS_MOBILE) {
+    if (isMobilePlatform()) {
       setLoading(false);
       return;
     }
@@ -249,7 +247,7 @@ function GeneralPanel() {
   return (
     <div className="max-w-xl">
       <SectionHeader title="General" description="App-wide preferences." />
-      {!IS_MOBILE && (
+      {!isMobilePlatform() && (
         <div className="mt-6">
           <SettingGroup title="Startup">
             <SettingRow
