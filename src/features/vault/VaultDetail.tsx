@@ -30,6 +30,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Avatar } from "../../components/ui/Avatar";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { PasswordHistoryModal } from "./PasswordHistoryModal";
 import { useAppStore } from "../../store/useAppStore";
 import { vaultService } from "../../services/vault";
 import { formatDate } from "../../utils/time";
@@ -55,6 +56,7 @@ export function VaultDetail({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [history, setHistory] = useState<PasswordHistoryEntry[]>([]);
   const [revealedHistory, setRevealedHistory] = useState<Record<string, string>>({});
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     setRevealedPassword(null);
@@ -251,28 +253,19 @@ export function VaultDetail({
             body="Previous passwords will be listed here once you change this one."
           />
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-3.5">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-border/80"
+          >
             <div className="flex items-center gap-2 text-sm font-medium">
               <History size={15} className="text-muted" />
               Password history
             </div>
-            <div className="mt-2 space-y-1.5">
-              {history.map((entry) => (
-                <div key={entry.id} className="flex items-center gap-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono text-muted" data-selectable>
-                    {revealedHistory[entry.id] ?? "•".repeat(12)}
-                  </span>
-                  <span className="shrink-0 text-muted">{formatDate(entry.changedAt)}</span>
-                  <CardAction
-                    icon={revealedHistory[entry.id] !== undefined ? EyeOff : Eye}
-                    label={revealedHistory[entry.id] !== undefined ? "Hide" : "Reveal"}
-                    onClick={() => void handleToggleHistoryReveal(entry)}
-                  />
-                  <CardAction icon={Copy} label="Copy" onClick={() => void copyHistoryPassword(entry)} />
-                </div>
-              ))}
-            </div>
-          </div>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {history.length} previous password{history.length === 1 ? "" : "s"} — view
+            </p>
+          </button>
         )}
         <ReservedBlock
           icon={Paperclip}
@@ -315,6 +308,16 @@ export function VaultDetail({
             onDelete();
           }}
           onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
+
+      {historyOpen && (
+        <PasswordHistoryModal
+          entries={history}
+          revealed={revealedHistory}
+          onToggleReveal={(entry) => void handleToggleHistoryReveal(entry)}
+          onCopy={(entry) => void copyHistoryPassword(entry)}
+          onClose={() => setHistoryOpen(false)}
         />
       )}
     </div>
