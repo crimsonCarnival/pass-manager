@@ -75,7 +75,7 @@ pnpm tauri build
 - Optional website favicons (off by default — fetches from Google's favicon
   service, so it's opt-in like the breach check).
 - Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
-  opt-in, auto-lock, vault location, and favicon opt-in.
+  opt-in, auto-lock, vault location, favicon opt-in, and launch-on-start.
 
 Biometrics and the other item types/features below are not yet built.
 

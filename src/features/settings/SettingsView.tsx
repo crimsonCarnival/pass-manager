@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { isEnabled, enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
 import { SectionHeader } from "../../components/ui/SectionHeader";
 import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
@@ -137,14 +138,50 @@ function AppearancePanel() {
 }
 
 function GeneralPanel() {
+  const pushToast = useAppStore((s) => s.pushToast);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    isEnabled()
+      .then(setAutostartEnabled)
+      .catch(() => setAutostartEnabled(false))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleToggle(checked: boolean) {
+    setLoading(true);
+    try {
+      if (checked) {
+        await enableAutostart();
+      } else {
+        await disableAutostart();
+      }
+      setAutostartEnabled(await isEnabled());
+    } catch {
+      pushToast("Couldn't change startup setting.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="max-w-xl">
       <SectionHeader title="General" description="App-wide preferences." />
       <div className="mt-6">
         <SettingGroup title="Startup">
-          <SettingRow label="Launch on system start" control={<Toggle label="Launch on start" checked={false} disabled hideLabel />} />
-          <SettingRow label="Open to" description="Screen shown after unlock" control={readOnly("Vault")} />
-          <SettingRow label="Language" control={readOnly("English")} />
+          <SettingRow
+            label="Launch on system start"
+            control={
+              <Toggle
+                label="Launch on system start"
+                checked={autostartEnabled}
+                onChange={handleToggle}
+                disabled={loading}
+                hideLabel
+              />
+            }
+          />
         </SettingGroup>
       </div>
     </div>
