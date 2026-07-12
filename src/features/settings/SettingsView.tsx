@@ -12,16 +12,17 @@ import {
   FolderOpen,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { isEnabled, enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
 import { SectionHeader } from "../../components/ui/SectionHeader";
 import { SettingGroup, SettingRow } from "../../components/ui/SettingGroup";
 import { Toggle } from "../../components/ui/Toggle";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { RestoreBackupModal } from "./RestoreBackupModal";
 import { useAppStore } from "../../store/useAppStore";
-import { vaultService } from "../../services/vault";
+import { vaultService, isVaultError } from "../../services/vault";
 import { formatDate } from "../../utils/time";
 import type { BackupEntry, Theme, VaultLocationInfo } from "../../types";
 
@@ -453,19 +454,186 @@ function BackupsPanel() {
 }
 
 function ImportExportPanel() {
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  const [importPath, setImportPath] = useState<string | null>(null);
+  const [importPassword, setImportPassword] = useState("");
+  const [needsImportPassword, setNeedsImportPassword] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const [exportPassword, setExportPassword] = useState("");
+  const [showExportPasswordField, setShowExportPasswordField] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [confirmingCsvExport, setConfirmingCsvExport] = useState(false);
+
+  async function runImport(srcPath: string, password: string | null) {
+    setImporting(true);
+    try {
+      const summary = await vaultService.importFile(srcPath, password);
+      setImportPath(null);
+      setNeedsImportPassword(false);
+      setImportPassword("");
+      pushToast(
+        summary.skipped > 0
+          ? `Imported ${summary.imported}, skipped ${summary.skipped}.`
+          : `Imported ${summary.imported}.`,
+      );
+    } catch (e) {
+      if (isVaultError(e) && e.kind === "PasswordRequired") {
+        setImportPath(srcPath);
+        setNeedsImportPassword(true);
+        return;
+      }
+      pushToast(isVaultError(e) && e.kind === "WrongPassword" ? "Incorrect password." : "Couldn't import that file.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleChooseImportFile() {
+    const path = await open({
+      multiple: false,
+      title: "Choose a file to import",
+      filters: [{ name: "CSV or JSON", extensions: ["csv", "json"] }],
+    });
+    if (!path || Array.isArray(path)) return;
+    await runImport(path, null);
+  }
+
+  async function handleExportEncrypted() {
+    if (!exportPassword) return;
+    const destPath = await save({
+      title: "Save encrypted export",
+      defaultPath: "mypsswds-export.json",
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!destPath) return;
+    setExporting(true);
+    try {
+      await vaultService.exportEncrypted(exportPassword, destPath);
+      setExportPassword("");
+      setShowExportPasswordField(false);
+      pushToast("Encrypted export saved.");
+    } catch (e) {
+      pushToast(isVaultError(e) && e.kind === "WrongPassword" ? "Incorrect master password." : "Couldn't export.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function handleExportCsv() {
+    setConfirmingCsvExport(false);
+    const destPath = await save({
+      title: "Save CSV export",
+      defaultPath: "mypsswds-export.csv",
+      filters: [{ name: "CSV", extensions: ["csv"] }],
+    });
+    if (!destPath) return;
+    setExporting(true);
+    try {
+      await vaultService.exportCsv(destPath);
+      pushToast("CSV export saved.");
+    } catch {
+      pushToast("Couldn't export.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="max-w-xl">
       <SectionHeader title="Import & Export" description="Move data in and out. Exports of plaintext will require explicit confirmation." />
       <div className="mt-6">
         <SettingGroup title="Import">
-          <SettingRow label="From CSV / JSON" control={readOnly("Choose file")} />
-          <SettingRow label="From Bitwarden / KeePass" control={readOnly("Choose file")} />
+          <SettingRow
+            label="From CSV / JSON"
+            description="Recognizes this app's own export headers, plus common Bitwarden CSV column names."
+            control={
+              <Button variant="subtle" size="sm" onClick={() => void handleChooseImportFile()} disabled={importing}>
+                {importing ? "Importing…" : "Choose file"}
+              </Button>
+            }
+          />
         </SettingGroup>
+        {needsImportPassword && importPath && (
+          <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-surface p-3">
+            <input
+              type="password"
+              value={importPassword}
+              onChange={(e) => setImportPassword(e.target.value)}
+              placeholder="Export password"
+              className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm outline-none focus:border-primary"
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!importPassword || importing}
+              onClick={() => void runImport(importPath, importPassword)}
+            >
+              Unlock &amp; import
+            </Button>
+          </div>
+        )}
         <SettingGroup title="Export">
-          <SettingRow label="Encrypted JSON" control={readOnly("Export")} />
-          <SettingRow label="CSV (plaintext)" description="Not recommended" control={readOnly("Export")} />
+          <SettingRow
+            label="Encrypted JSON"
+            control={
+              <Button
+                variant="subtle"
+                size="sm"
+                onClick={() => setShowExportPasswordField((s) => !s)}
+                disabled={exporting}
+              >
+                Export
+              </Button>
+            }
+          />
+          {showExportPasswordField && (
+            <div className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-surface p-3">
+              <input
+                type="password"
+                value={exportPassword}
+                onChange={(e) => setExportPassword(e.target.value)}
+                placeholder="Master password"
+                className="flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm outline-none focus:border-primary"
+              />
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!exportPassword || exporting}
+                onClick={() => void handleExportEncrypted()}
+              >
+                {exporting ? "Exporting…" : "Save…"}
+              </Button>
+            </div>
+          )}
+          <SettingRow
+            label="CSV (plaintext)"
+            description="Not recommended"
+            control={
+              <Button
+                variant="subtle"
+                size="sm"
+                onClick={() => setConfirmingCsvExport(true)}
+                disabled={exporting}
+              >
+                Export
+              </Button>
+            }
+          />
         </SettingGroup>
       </div>
+
+      {confirmingCsvExport && (
+        <ConfirmDialog
+          title="Export plaintext CSV?"
+          body="Every password and TOTP secret will be written to disk unencrypted. Anyone with access to that file can read everything in your vault."
+          confirmLabel="Export anyway"
+          danger
+          onConfirm={() => void handleExportCsv()}
+          onCancel={() => setConfirmingCsvExport(false)}
+        />
+      )}
     </div>
   );
 }

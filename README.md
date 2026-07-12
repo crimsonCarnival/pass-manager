@@ -12,8 +12,8 @@ Your vault stays encrypted and on your device — no account, no cloud, no sync 
 > Pwned Passwords breach checking. Auto-lock and a relocatable (portable-drive-
 > friendly) vault location are real. TOTP (rotating 2FA codes) is real too —
 > this app can be your authenticator for an entry, not just its password
-> manager. Most of the rest of Settings is still placeholders.
-> See [Roadmap](#roadmap).
+> manager. Backups and import/export are real. Appearance is the only
+> Settings section still placeholder. See [Roadmap](#roadmap).
 
 ## Vision
 
@@ -78,9 +78,13 @@ pnpm tauri build
   background service), stored next to the vault so they travel with a
   relocated one, rotation by keep-count, and restore with an automatic
   pre-restore safety backup.
+- Import from CSV (recognizes this app's own headers plus common Bitwarden
+  CSV column names) or JSON (plaintext or this app's encrypted export
+  format). Export to plaintext CSV (explicit confirmation) or an encrypted
+  JSON blob keyed independently of the live vault.
 - Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
-  opt-in, auto-lock, vault location, favicon opt-in, launch-on-start, and
-  backup/restore.
+  opt-in, auto-lock, vault location, favicon opt-in, launch-on-start,
+  backup/restore, and import/export.
 
 Biometrics and the other item types/features below are not yet built.
 
@@ -93,8 +97,9 @@ Biometrics and the other item types/features below are not yet built.
 4. ~~Health dashboard + breach detection~~ — done: local scoring, opt-in HIBP
    k-anonymity check.
 5. ~~TOTP~~ (done: RFC 6238, manual/URI entry), attachments, QR.
-6. Import/export, ~~backup/restore~~ (done: manual + opportunistic-automatic
-   backups, rotation, restore with a pre-restore safety net).
+6. ~~Import/export, backup/restore~~ — done: CSV/JSON import (Bitwarden CSV
+   headers recognized), encrypted/CSV export, manual + opportunistic-automatic
+   backups, rotation, restore with a pre-restore safety net.
 7. Biometrics, multiple vaults, ~~portable mode~~ (done: relocatable vault
    location), polish.
 

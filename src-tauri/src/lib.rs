@@ -3,6 +3,7 @@ mod commands;
 mod crypto;
 mod generator;
 mod health;
+mod importexport;
 mod portable;
 mod totp;
 mod vault;
@@ -47,6 +48,9 @@ pub fn run() {
             commands::list_backups,
             commands::create_backup,
             commands::restore_backup,
+            commands::export_csv,
+            commands::export_encrypted,
+            commands::import_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

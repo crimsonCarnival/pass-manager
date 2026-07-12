@@ -84,7 +84,8 @@ export type VaultErrorKind =
   | "Generator"
   | "Clipboard"
   | "Network"
-  | "LocationUnavailable";
+  | "LocationUnavailable"
+  | "PasswordRequired";
 
 export interface VaultError {
   kind: VaultErrorKind;
@@ -149,4 +150,9 @@ export interface VaultLocationInfo {
 export interface BackupEntry {
   filename: string;
   createdAt: string;
+}
+
+export interface ImportSummary {
+  imported: number;
+  skipped: number;
 }

@@ -568,6 +568,89 @@ pub fn upsert_breach_status(
     Ok(())
 }
 
+pub fn list_export_items(
+    conn: &Connection,
+    key: &[u8; 32],
+) -> Result<Vec<crate::importexport::ExportItem>, VaultError> {
+    let mut stmt = conn.prepare(
+        "SELECT title, website, category, tags, username_nonce, username_ct, email_nonce, email_ct,
+                password_nonce, password_ct, notes_nonce, notes_ct,
+                totp_secret_nonce, totp_secret_ct, totp_algorithm, totp_digits, totp_period
+         FROM items",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<String>>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, Option<Vec<u8>>>(4)?,
+            row.get::<_, Option<Vec<u8>>>(5)?,
+            row.get::<_, Option<Vec<u8>>>(6)?,
+            row.get::<_, Option<Vec<u8>>>(7)?,
+            row.get::<_, Vec<u8>>(8)?,
+            row.get::<_, Vec<u8>>(9)?,
+            row.get::<_, Option<Vec<u8>>>(10)?,
+            row.get::<_, Option<Vec<u8>>>(11)?,
+            row.get::<_, Option<Vec<u8>>>(12)?,
+            row.get::<_, Option<Vec<u8>>>(13)?,
+            row.get::<_, Option<String>>(14)?,
+            row.get::<_, Option<i64>>(15)?,
+            row.get::<_, Option<i64>>(16)?,
+        ))
+    })?;
+
+    rows.map(|r| {
+        let (
+            title,
+            website,
+            category,
+            tags_json,
+            username_nonce,
+            username_ct,
+            email_nonce,
+            email_ct,
+            password_nonce,
+            password_ct,
+            notes_nonce,
+            notes_ct,
+            totp_secret_nonce,
+            totp_secret_ct,
+            totp_algorithm,
+            totp_digits,
+            totp_period,
+        ) = r?;
+
+        let password_bytes = aead::decrypt(key, &password_nonce, &password_ct)
+            .map_err(|e| VaultError::Crypto(e.to_string()))?;
+        let password = String::from_utf8(password_bytes).map_err(|e| VaultError::Crypto(e.to_string()))?;
+
+        let totp_secret = match (&totp_secret_nonce, &totp_secret_ct) {
+            (Some(n), Some(c)) => {
+                let bytes = aead::decrypt(key, n, c).map_err(|e| VaultError::Crypto(e.to_string()))?;
+                Some(data_encoding::BASE32.encode(&bytes).trim_end_matches('=').to_string())
+            }
+            _ => None,
+        };
+
+        Ok(crate::importexport::ExportItem {
+            title,
+            website,
+            category,
+            tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+            username: decrypt_optional(key, &username_nonce, &username_ct)?,
+            email: decrypt_optional(key, &email_nonce, &email_ct)?,
+            password,
+            notes: decrypt_optional(key, &notes_nonce, &notes_ct)?,
+            totp_secret,
+            totp_algorithm,
+            totp_digits: totp_digits.map(|d| d as u32),
+            totp_period: totp_period.map(|p| p as u32),
+        })
+    })
+    .collect::<Result<Vec<_>, VaultError>>()
+}
+
 pub fn toggle_favorite(conn: &Connection, id: &str) -> Result<ItemSummary, VaultError> {
     let now = now_iso();
     let changed = conn.execute(
@@ -961,6 +1044,33 @@ mod item_tests {
 
         let detail = get_item_detail(&conn, &key, &summary.id).unwrap();
         assert!(!detail.has_totp);
+    }
+
+    #[test]
+    fn list_export_items_decrypts_all_fields_including_totp() {
+        let (conn, key) = setup_with_key();
+        let mut input = sample_input();
+        input.totp = Some(sample_totp_input());
+        insert_item(&conn, &key, &input).unwrap();
+
+        let items = list_export_items(&conn, &key).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "GitHub");
+        assert_eq!(items[0].password, "correct-horse-battery-staple");
+        assert_eq!(items[0].username.as_deref(), Some("gburpy"));
+        assert_eq!(items[0].totp_algorithm.as_deref(), Some("SHA1"));
+        assert_eq!(items[0].totp_digits, Some(6));
+        assert!(items[0].totp_secret.is_some());
+    }
+
+    #[test]
+    fn list_export_items_on_item_without_totp_has_none_totp_fields() {
+        let (conn, key) = setup_with_key();
+        insert_item(&conn, &key, &sample_input()).unwrap();
+
+        let items = list_export_items(&conn, &key).unwrap();
+        assert_eq!(items.len(), 1);
+        assert!(items[0].totp_secret.is_none());
     }
 
     #[test]

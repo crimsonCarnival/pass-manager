@@ -5,6 +5,7 @@ import type {
   GeneratedPassword,
   GeneratorOptions,
   HealthReport,
+  ImportSummary,
   ItemDetail,
   ItemInput,
   ItemSummary,
@@ -68,4 +69,10 @@ export const vaultService = {
     invoke<BackupEntry>("create_backup", { keepVersions }),
   restoreBackup: (filename: string) =>
     invoke<VaultProbe>("restore_backup", { filename }),
+
+  exportCsv: (destPath: string) => invoke<void>("export_csv", { destPath }),
+  exportEncrypted: (masterPassword: string, destPath: string) =>
+    invoke<void>("export_encrypted", { masterPassword, destPath }),
+  importFile: (srcPath: string, password: string | null) =>
+    invoke<ImportSummary>("import_file", { srcPath, password }),
 };

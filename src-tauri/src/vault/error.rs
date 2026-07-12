@@ -14,6 +14,9 @@ pub enum VaultError {
     Clipboard(String),
     Network(String),
     LocationUnavailable(String),
+    /// The file being imported is encrypted and no password was supplied yet
+    /// — distinct from `WrongPassword`, which means one *was* tried and failed.
+    PasswordRequired,
 }
 
 impl std::fmt::Display for VaultError {
@@ -30,6 +33,7 @@ impl std::fmt::Display for VaultError {
             VaultError::Clipboard(m) => write!(f, "clipboard error: {m}"),
             VaultError::Network(m) => write!(f, "network error: {m}"),
             VaultError::LocationUnavailable(m) => write!(f, "vault location unavailable: {m}"),
+            VaultError::PasswordRequired => write!(f, "this file needs a password to import"),
         }
     }
 }
