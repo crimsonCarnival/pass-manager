@@ -28,7 +28,7 @@ import {
 } from "../../components/ui/InformationCard";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
-import { Avatar } from "../../components/ui/Avatar";
+import { Favicon } from "../../components/ui/Favicon";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { PasswordHistoryModal } from "./PasswordHistoryModal";
 import { TotpCard } from "./TotpCard";
@@ -127,7 +127,7 @@ export function VaultDetail({
   return (
     <div key={item.id} className="animate-fade-rise mx-auto max-w-2xl px-8 py-6">
       <div className="flex items-start gap-4">
-        <Avatar name={item.title} size="lg" />
+        <Favicon name={item.title} website={item.website} size="lg" />
         <div className="flex-1">
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{item.title}</h1>

@@ -176,6 +176,8 @@ function SecurityPanel() {
   const setAutoLockMinutes = useAppStore((s) => s.setAutoLockMinutes);
   const lockOnMinimize = useAppStore((s) => s.lockOnMinimize);
   const setLockOnMinimize = useAppStore((s) => s.setLockOnMinimize);
+  const showFaviconsEnabled = useAppStore((s) => s.showFaviconsEnabled);
+  const setShowFaviconsEnabled = useAppStore((s) => s.setShowFaviconsEnabled);
 
   return (
     <div className="max-w-xl">
@@ -246,6 +248,18 @@ function SecurityPanel() {
                 label="Check passwords against known breaches"
                 checked={breachCheckEnabled}
                 onChange={setBreachCheckEnabled}
+                hideLabel
+              />
+            }
+          />
+          <SettingRow
+            label="Show website icons"
+            description="Fetches icons from Google's favicon service based on each entry's website. Off by default, consistent with this app's local-first pitch."
+            control={
+              <Toggle
+                label="Show website icons"
+                checked={showFaviconsEnabled}
+                onChange={setShowFaviconsEnabled}
                 hideLabel
               />
             }

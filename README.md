@@ -72,8 +72,10 @@ pnpm tauri build
 - Relocatable vault: move `vault.db` to any folder — e.g. a USB drive — from
   Settings → Advanced. Handles the drive being unreachable at launch safely
   (never silently spins up a second vault).
+- Optional website favicons (off by default — fetches from Google's favicon
+  service, so it's opt-in like the breach check).
 - Sectioned settings; live light/dark theme, clipboard auto-clear, breach-check
-  opt-in, auto-lock, and vault location.
+  opt-in, auto-lock, vault location, and favicon opt-in.
 
 Biometrics and the other item types/features below are not yet built.
 

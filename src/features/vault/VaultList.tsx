@@ -1,6 +1,6 @@
 import { Star, ShieldCheck } from "lucide-react";
 import { SearchBar } from "../../components/ui/SearchBar";
-import { Avatar } from "../../components/ui/Avatar";
+import { Favicon } from "../../components/ui/Favicon";
 import { Badge } from "../../components/ui/Badge";
 import { formatRelative } from "../../utils/time";
 import type { ItemSummary } from "../../types";
@@ -77,7 +77,7 @@ function VaultListItem({
           active ? "bg-primary/10" : "hover:bg-surface-2",
         ].join(" ")}
       >
-        <Avatar name={item.title} size="md" />
+        <Favicon name={item.title} website={item.website} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium">{item.title}</span>

@@ -5,6 +5,7 @@ import { vaultService, isVaultError } from "../services/vault";
 const THEME_KEY = "mypsswds.theme";
 const CLIPBOARD_CLEAR_KEY = "mypsswds.clipboardClearSeconds";
 const BREACH_CHECK_KEY = "mypsswds.breachCheckEnabled";
+const SHOW_FAVICONS_KEY = "mypsswds.showFaviconsEnabled";
 const AUTO_LOCK_KEY = "mypsswds.autoLockMinutes";
 const LOCK_ON_MINIMIZE_KEY = "mypsswds.lockOnMinimize";
 
@@ -59,6 +60,8 @@ interface AppState {
   clipboardClearSeconds: number | null;
   /** Opt-in HIBP Pwned Passwords check — default off, no network call unless enabled. */
   breachCheckEnabled: boolean;
+  /** Opt-in favicon fetching (Google s2favicons) — default off, sends site domains to Google. */
+  showFaviconsEnabled: boolean;
   /** Minutes of inactivity before auto-lock; null = never. */
   autoLockMinutes: number | null;
   lockOnMinimize: boolean;
@@ -88,6 +91,7 @@ interface AppState {
 
   // --- privacy ---
   setBreachCheckEnabled: (enabled: boolean) => void;
+  setShowFaviconsEnabled: (enabled: boolean) => void;
 
   // --- auto-lock ---
   setAutoLockMinutes: (minutes: number | null) => void;
@@ -110,6 +114,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toasts: [],
   clipboardClearSeconds: readInitialClipboardClear(),
   breachCheckEnabled: localStorage.getItem(BREACH_CHECK_KEY) === "true",
+  showFaviconsEnabled: localStorage.getItem(SHOW_FAVICONS_KEY) === "true",
   autoLockMinutes: readInitialAutoLockMinutes(),
   lockOnMinimize: localStorage.getItem(LOCK_ON_MINIMIZE_KEY) === "true",
   vaultUsingFallbackLocation: false,
@@ -182,6 +187,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   setBreachCheckEnabled: (enabled) => {
     localStorage.setItem(BREACH_CHECK_KEY, String(enabled));
     set({ breachCheckEnabled: enabled });
+  },
+
+  setShowFaviconsEnabled: (enabled) => {
+    localStorage.setItem(SHOW_FAVICONS_KEY, String(enabled));
+    set({ showFaviconsEnabled: enabled });
   },
 
   setAutoLockMinutes: (minutes) => {
